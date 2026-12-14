@@ -76,6 +76,9 @@ start_grace(quantum_device)
 | `NOKHADA_QPU`   | the platform name                   | QPU id on the dashboard                              |
 | `NOKHADA_VERIFY_TLS` | `LAB_DEFAULTS`                 | `0` accepts a self-signed certificate                |
 | `NOKHADA_PUBLISH` | `LAB_DEFAULTS`                    | `1`: `scqt_tools.save()` also publishes              |
+| `NOKHADA_RECORDS_ROOT` | `LAB_DEFAULTS` (the NAS share) | Where `nokhada_records` writes experiment records    |
+| `NOKHADA_RECORDS_TZ` | `LAB_DEFAULTS` (`Asia/Dubai`)   | Zone of the naive TUID timestamps                    |
+| `NOKHADA_RECORDS` | unset (on)                        | `0` switches record publishing off                   |
 
 When `LOAD_CFG_FILE = True` and `<platform>_config.json` exists in
 `HDW_CNFG_DIR`, the hardware config is loaded from that file.  Otherwise the
@@ -83,20 +86,29 @@ hard-coded `HW_CONFIG_DICT` in `hw_configs/cfg_<platform>.py` is used.
 
 ### Nokhada telemetry
 
-The lab-wide settings (URL, TLS, publish-on-save) live in `LAB_DEFAULTS` in
-`src/init_scripts/_telemetry.py` and are applied with `os.environ.setdefault`, so a
-variable already set in the environment wins. Only the token is per user. With a token
+The lab-wide settings (URL, TLS, publish-on-save, the records root and time zone) live in
+`LAB_DEFAULTS` in `src/init_scripts/_telemetry.py` and are applied with `os.environ.setdefault`,
+so a variable already set in the environment wins (they also take precedence over a
+`nokhada-records configure` file, which `nokhada_records` ranks below the environment). Only
+the token is per user; when it comes from the user's token file it is exported as
+`NOKHADA_TOKEN` so the SDK, `nokhada_records` and its CLI all see it. With a token
 available, every init script attaches a
 `nokhada_client` connector to the `QuantumDevice` (`scqt_tools.telemetry.connect`):
 each parameter `set()` is streamed to the dashboard tagged with the current TUID,
-and `QuantumDevice.update_qoi()` is patched in `_common.py` to publish the
-quantities of interest it writes under the measurement's TUID. The connector is
+and `QuantumDevice.update_qoi()` is patched (`_telemetry.py`, applied from `_common.py`) so that
+after each call the experiment's **record** (dataset, fits, figures, snapshot, device YAML)
+is published with [`nokhada_records`](https://github.com/tii-qcomp/nokhada_records) under the
+measurement's TUID, listing the `qoi.*` values just written as its parameter updates, and
+the telemetry is flushed under that same TUID. Records need `nokhada_records` installed
+(`pip install -e ..\nokhada_records`) and a reachable records root; without them only the
+telemetry is sent. The connector is
 exposed as `telemetry` next to `quantum_device` (`None` when the variables are
 unset or `nokhada_client` is not installed; the script then runs as before and
 logs one warning).
 
 ```powershell
 pip install -e ..\nokhada_client            # the SDK (not on PyPI yet)
+pip install -e ..\nokhada_records           # optional: experiment records (pulls the SDK from GitHub)
 setx NOKHADA_TOKEN "qpumcp_..."              # Settings > API and MCP access > API, level telemetry, writes ticked
 # per session instead of persisting: $env:NOKHADA_TOKEN = "..."
 # anything else (NOKHADA_URL, NOKHADA_QPU, ...) only to override LAB_DEFAULTS / the platform name
