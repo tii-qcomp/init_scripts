@@ -34,6 +34,7 @@ from init_scripts._common import (
     new_run_id, register_calibration_graph,
     # helpers
     setup_cluster, setup_device, setup_instrument_coordinator, setup_utilities, setup_logging,
+    setup_telemetry,
     helper_configure_ladder, helper_defaults, 
 )
 
@@ -138,6 +139,9 @@ for element in quantum_device.elements():
 
 publisher = InstrumentMonitorPublisher()
 publisher.start()
+
+# -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
+telemetry = setup_telemetry(quantum_device, meas_ctrl)  # the Nokhada connector, or None
 
 try:
     from orangeqs.juice.identifiers.run_id import new_run_id

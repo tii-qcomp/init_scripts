@@ -70,10 +70,58 @@ start_grace(quantum_device)
 |-----------------|-------------------------------------|------------------------------------------------------|
 | `CAL_DATA_DIR`  | `~/shared/Calibration/<platform>`   | Quantify data directory root                         |
 | `HDW_CNFG_DIR`  | `~/shared/device_configs`           | Directory searched for `<platform>_config.json`      |
+| `NOKHADA_URL`   | `LAB_DEFAULTS` in `_telemetry.py`   | Nokhada dashboard URL (`http://` dev, `https://` lab)|
+| `NOKHADA_TOKEN` | unset (telemetry off)               | Per-user write-capable `telemetry` API token         |
+| `NOKHADA_TOKEN_FILE` | `~/.config/nokhada/token`, `~/.nokhada_token` | File read when `NOKHADA_TOKEN` is unset  |
+| `NOKHADA_QPU`   | the platform name                   | QPU id on the dashboard                              |
+| `NOKHADA_VERIFY_TLS` | `LAB_DEFAULTS`                 | `0` accepts a self-signed certificate                |
+| `NOKHADA_PUBLISH` | `LAB_DEFAULTS`                    | `1`: `scqt_tools.save()` also publishes              |
 
 When `LOAD_CFG_FILE = True` and `<platform>_config.json` exists in
 `HDW_CNFG_DIR`, the hardware config is loaded from that file.  Otherwise the
 hard-coded `HW_CONFIG_DICT` in `hw_configs/cfg_<platform>.py` is used.
+
+### Nokhada telemetry
+
+The lab-wide settings (URL, TLS, publish-on-save) live in `LAB_DEFAULTS` in
+`src/init_scripts/_telemetry.py` and are applied with `os.environ.setdefault`, so a
+variable already set in the environment wins. Only the token is per user. With a token
+available, every init script attaches a
+`nokhada_client` connector to the `QuantumDevice` (`scqt_tools.telemetry.connect`):
+each parameter `set()` is streamed to the dashboard tagged with the current TUID,
+and `QuantumDevice.update_qoi()` is patched in `_common.py` to publish the
+quantities of interest it writes under the measurement's TUID. The connector is
+exposed as `telemetry` next to `quantum_device` (`None` when the variables are
+unset or `nokhada_client` is not installed; the script then runs as before and
+logs one warning).
+
+```powershell
+pip install -e ..\nokhada_client            # the SDK (not on PyPI yet)
+setx NOKHADA_TOKEN "qpumcp_..."              # Settings > API and MCP access > API, level telemetry, writes ticked
+# per session instead of persisting: $env:NOKHADA_TOKEN = "..."
+# anything else (NOKHADA_URL, NOKHADA_QPU, ...) only to override LAB_DEFAULTS / the platform name
+```
+
+On the Juice OS JupyterHub, the `lab` extension's `pyproject.toml` installs `init_scripts`
+but cannot pass environment variables, and a spawned kernel only inherits what the
+spawner forwards. Each user therefore puts their own token in their home directory and
+nothing else is needed:
+
+```bash
+mkdir -p ~/.config/nokhada && chmod 700 ~/.config/nokhada
+echo "qpumcp_..." > ~/.config/nokhada/token && chmod 600 ~/.config/nokhada/token
+```
+
+If the hub admin prefers a variable, JupyterHub forwards it with
+`c.Spawner.environment = {"NOKHADA_TOKEN": "..."}` per user, or `c.Spawner.env_keep`
+when the hub process already has it; `NOKHADA_TOKEN` takes precedence over the file.
+
+```python
+from init_scripts.qpu189 import quantum_device, telemetry
+telemetry.client.ping()                      # {"status": "ok", ...}
+with telemetry:                              # baseline on enter, flush on exit
+    cal.calibrate_t1(quantum_device, "q0")   # the values stream as they are set
+```
 
 ---
 

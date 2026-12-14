@@ -35,6 +35,7 @@ from init_scripts._common import (
     new_run_id, register_calibration_graph,
     # helpers
     setup_cluster, setup_device, setup_instrument_coordinator, setup_utilities, setup_logging,
+    setup_telemetry, telemetry_connector,
     helper_configure_ladder, helper_defaults, 
 )
 
@@ -145,6 +146,9 @@ def initialize(
     publisher = InstrumentMonitorPublisher()
     publisher.start()
 
+    # -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
+    setup_telemetry(quantum_device, meas_ctrl)
+
     return quantum_device
 
 ############################################
@@ -153,6 +157,7 @@ def initialize(
 
 # Extend the QuantumDevice class with the initialize function, so that it can be called as QuantumDevice.initialize() to get a fully configured QuantumDevice instance.
 quantum_device = initialize()
+telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
 qubits = [quantum_device.get_element(f"q{i}") for i in range(5)]
 q0, q1, q2, q3, q4 = qubits
 tunable_couplers = [quantum_device.get_element("tc"+x) for x in ["02","12","23","24"]]
