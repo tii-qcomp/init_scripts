@@ -155,3 +155,5 @@ ValueError: No module at index 10 installed in cluster. Yet one is defined manua
 2026-08-17 12:53:04,415 - qpu186XLD - INFO - Data directory set to: /home/user/nas_shared/0_quantum_data/01_experiments/qpu186XLD
 2026-08-17 12:53:04,415 - qpu186XLD - INFO - Finished imports and configuration in 0.01 s
 2026-08-17 12:53:09,309 - superconducting_qubit_tools.analysis.spectroscopy_analysis - WARNING - Fit results from the magnitude and complex fit are inconsistent. The quantities of interest are obtained from the magnitude fit. The fitted parameters of all fits can be accessed through analysis_obj.fit_results.
+2026-09-18 07:44:40,624 - qpu189 - INFO - Data directory set to: /home/user/nas_shared/0_quantum_data/01_experiments/qpu189
+2026-09-18 07:44:40,624 - qpu189 - INFO - Finished imports and configuration in 0.01 s

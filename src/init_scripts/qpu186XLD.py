@@ -159,9 +159,9 @@ def start_grace():
 # Turn on TWPAs
 import pyvisa
 
-addresses = ['192.168.0.39']
-freqs = [6360, 6428] #MHz
-amps = [-0.1, 0.4] #dB
+addresses = ['192.168.0.39', '192.168.0.37']
+freqs = [6360, 6470] #MHz
+amps = [-0.1, -0.8] #dB
 
 for i, ip_address in enumerate(addresses):
     rm = pyvisa.ResourceManager()

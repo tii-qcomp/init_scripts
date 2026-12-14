@@ -223,7 +223,7 @@ def setup_cluster(cluster_name: str, cluster_ip: str) -> Cluster:
     compensation on every sequencer.
 
     Args:
-        cluster_name: QCoDeS instrument name, e.g. ``"cluster0"``.
+        cluster_name: QCoDeS instrument name, e.g. ``"cluster"``.
         cluster_ip:   IP address of the cluster, e.g. ``"192.168.0.2"``.
 
     Returns:
@@ -236,13 +236,13 @@ def setup_cluster(cluster_name: str, cluster_ip: str) -> Cluster:
         logger.info(f"Cluster '{cluster_name}' already exists — reusing existing instance.")
         return Cluster._all_instruments[cluster_name]
 
-    cluster0 = Cluster(cluster_name, cluster_ip)
+    cluster = Cluster(cluster_name, cluster_ip)
     logger.info(f"{cluster_name} connected: {cluster.get_system_status()}")
-    cluster0.ext_trigger_input_trigger_address(1) # Typically unused but needs to be set to a valid value (1-15)
-    for module in cluster0.modules:
+    cluster.ext_trigger_input_trigger_address(1) # Typically unused but needs to be set to a valid value (1-15)
+    for module in cluster.modules:
         for sequencer in module.sequencers:
             sequencer.nco_prop_delay_comp_en(True)
-    return cluster0
+    return cluster
 
 
 # ---------------------------------------------------------------------------

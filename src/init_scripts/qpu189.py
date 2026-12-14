@@ -12,7 +12,7 @@ the top; shared boilerplate is delegated to :mod:`init_scripts._common`.
 
 CLUSTER_IP    = "192.168.0.22"  # IP address of the cluster.
 PLATFORM_NAME = "qpu189"        # Used for the data directory and device config file name.
-LOAD_CFG_FILE = False           # Set True to load hardware config from the saved JSON file.
+LOAD_CFG_FILE = True           # Set True to load hardware config from the saved JSON file.
 from init_scripts.hw_configs.cfg_qpu189 import HW_CONFIG_DICT
 
 HW_CONFIG_DICT['hardware_description']['cluster']['ip']= CLUSTER_IP

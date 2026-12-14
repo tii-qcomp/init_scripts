@@ -11,7 +11,7 @@ the top; shared boilerplate is delegated to :mod:`init_scripts._common`.
 """
 
 PLATFORM_NAME = "tenorD"        # Used for the data directory and device config file name.
-LOAD_CFG_FILE = False           # Set True to load hardware config from the saved JSON file.
+LOAD_CFG_FILE = True           # Set True to load hardware config from the saved JSON file.
 from init_scripts.hw_configs.cfg_tenorD import HW_CONFIG_DICT
 
 ############################################
@@ -46,6 +46,10 @@ meas_ctrl, nested_meas_ctrl = setup_utilities()
 ############################################
 # 3. Initialization function
 ############################################
+
+number_of_feedlines = 10
+rows = [1,2,3,4,5,6,7,8]
+columns = ["A","B","C","D","E","F","G","H","I","J"]
 
 def initialize(
     platform_name: str = PLATFORM_NAME,
@@ -116,14 +120,12 @@ def initialize(
     quantum_device.instr_nested_measurement_control(nested_meas_ctrl.name)
 
     # -- Qubit elements --
-    rows = [1,2,3,4,5,6,7,8]
-    columns = ["A","B","C","D","E","F","G","H","I","J"]
     for r in rows:
-        for c in columns:
-            quantum_device.add_element(BasicTransmonElement(f"q{c}{r}"))
+        for i in range(len(columns)):
+            quantum_device.add_element(q:=BasicTransmonElement(f"q{columns[i]}{r}"))
+            q.visualization.position((i,r))
 
     # -- Feedline elements --
-    number_of_feedlines = 10
     for i in range(number_of_feedlines):
         quantum_device.add_element(FeedlineElement(f"f{i+1}"))
     quantum_device.add_connection(quantum_device.get_element("f1"), [quantum_device.get_element(f"q{c}{r}").ports.readout() for r in rows[0:2] for c in columns[0:4]])
@@ -142,40 +144,51 @@ def initialize(
     pattern_current = pattern
     for r in rows:
         if r != 1:
-            pattern_current = [pattern[r-1]]+pattern_current.pop()
+            pattern_current.pop()
+            pattern_current = [pattern[r-1]]+pattern_current
         for i in range(len(columns)):
             if pattern_current[i] == 0:
-                quantum_device.get_element(f"q{c[i]}{r}").clocks.f01(3e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f01(4.9e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f12(4.7e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").visualization.color("green")
             elif pattern_current[i] == 1:
-                quantum_device.get_element(f"q{c[i]}{r}").clocks.f01(4e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f01(5.7e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f01(5.5e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").visualization.color("blue")
             else:
-                quantum_device.get_element(f"q{c[i]}{r}").clocks.f01(5e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f01(6.5e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").clock_freqs.f01(6.3e9)
+                quantum_device.get_element(f"q{columns[i]}{r}").visualization.color("red")
     
     # -- edges --
     # horizontal
     for r in rows:
         for i in range(len(columns[:-1])):
-            q1 = quantum_device.get_element(f"q{c[i]}{r}")
-            q2 = quantum_device.get_element(f"q{c[i+1]}{r}")
+            q1 = quantum_device.get_element(f"q{columns[i]}{r}")
+            q2 = quantum_device.get_element(f"q{columns[i+1]}{r}")
             hf_q = q1
             lf_q = q2
-            if q2.clocks.f01() > q1.clocks.f01():
+            if q2.clock_freqs.f01() > q1.clock_freqs.f01():
                 hf_q = q2
                 lf_q = q1
             quantum_device.add_edge(SuddenNetZeroEdge(child_element_name=lf_q.name, parent_element_name=hf_q.name))
     # vertical
     for c in columns:
         for i in range(len(rows[:-1])):
-            q1 = quantum_device.get_element(f"q{c}{r[i]}")
-            q2 = quantum_device.get_element(f"q{c}{r[i+1]}")
+            q1 = quantum_device.get_element(f"q{c}{rows[i]}")
+            q2 = quantum_device.get_element(f"q{c}{rows[i+1]}")
             hf_q = q1
             lf_q = q2
-            if q2.clocks.f01() > q1.clocks.f01():
+            if q2.clock_freqs.f01() > q1.clock_freqs.f01():
                 hf_q = q2
                 lf_q = q1
             quantum_device.add_edge(SuddenNetZeroEdge(child_element_name=lf_q.name, parent_element_name=hf_q.name))
 
     # manual removal of non-existing connections
+    quantum_device.remove_edge("qA1_qB1")
+    quantum_device.remove_edge("qA1_qA2")
+    quantum_device.remove_edge("qI8_qJ8")
+    quantum_device.remove_edge("qJ7_qJ8")
 
     # -- Instrument monitor --
     publisher = InstrumentMonitorPublisher()
@@ -189,8 +202,190 @@ def initialize(
 
 # Extend the QuantumDevice class with the initialize function, so that it can be called as QuantumDevice.initialize() to get a fully configured QuantumDevice instance.
 quantum_device = initialize()
-qubits = [quantum_device.get_element(f"q{c}{r}") for r in rows for c in columns]
+qubits = {(c,r):quantum_device.get_element(f"q{c}{r}") for r in rows for c in columns}
 feedlines = [quantum_device.get_element(f"f{i+1}") for i in range(number_of_feedlines)]
+
+# manual inclusion of initial values for readout frequencies, it should be loaded from snapshot later
+#feedline 1
+qubits[("A",1)].clock_freqs.readout(7.780e9)
+qubits[("B",1)].clock_freqs.readout(7.300e9)
+qubits[("C",1)].clock_freqs.readout(7.060e9)
+qubits[("D",1)].clock_freqs.readout(7.420e9)
+qubits[("A",2)].clock_freqs.readout(7.540e9)
+qubits[("B",2)].clock_freqs.readout(7.900e9)
+qubits[("C",2)].clock_freqs.readout(7.660e9)
+qubits[("D",2)].clock_freqs.readout(7.180e9)
+
+#feedline 2
+qubits[("A",3)].clock_freqs.readout(7.059e9)
+qubits[("B",3)].clock_freqs.readout(7.300e9)
+qubits[("C",3)].clock_freqs.readout(7.781e9)
+qubits[("D",3)].clock_freqs.readout(7.417e9)
+qubits[("A",4)].clock_freqs.readout(7.535e9)
+qubits[("B",4)].clock_freqs.readout(7.181e9)
+qubits[("C",4)].clock_freqs.readout(7.659e9)
+qubits[("D",4)].clock_freqs.readout(7.899e9)
+
+#feedline 3
+qubits[("A",5)].clock_freqs.readout(7.780e9)
+qubits[("B",5)].clock_freqs.readout(7.296e9)
+qubits[("C",5)].clock_freqs.readout(7.057e9)
+qubits[("D",5)].clock_freqs.readout(7.418e9)
+qubits[("A",6)].clock_freqs.readout(7.538e9)
+qubits[("B",6)].clock_freqs.readout(7.897e9)
+qubits[("C",6)].clock_freqs.readout(7.659e9)
+qubits[("D",6)].clock_freqs.readout(7.180e9)
+
+#feedline 4
+qubits[("A",7)].clock_freqs.readout(7.060e9)
+qubits[("B",7)].clock_freqs.readout(7.300e9)
+qubits[("C",7)].clock_freqs.readout(7.780e9)
+qubits[("D",7)].clock_freqs.readout(7.420e9)
+qubits[("A",8)].clock_freqs.readout(7.540e9)
+qubits[("B",8)].clock_freqs.readout(7.180e9)
+qubits[("C",8)].clock_freqs.readout(7.660e9)
+qubits[("D",8)].clock_freqs.readout(7.900e9)
+
+#feedline 5
+qubits[("E",1)].clock_freqs.readout(7.783e9)
+qubits[("F",1)].clock_freqs.readout(7.300e9)
+qubits[("E",2)].clock_freqs.readout(7.420e9)
+qubits[("F",2)].clock_freqs.readout(7.896e9)
+qubits[("E",3)].clock_freqs.readout(7.062e9)
+qubits[("F",3)].clock_freqs.readout(7.544e9)
+qubits[("E",4)].clock_freqs.readout(7.662e9)
+qubits[("F",4)].clock_freqs.readout(7.181e9)
+
+#feedline 6
+qubits[("E",5)].clock_freqs.readout(7.780e9)
+qubits[("F",5)].clock_freqs.readout(7.300e9)
+qubits[("E",6)].clock_freqs.readout(7.420e9)
+qubits[("F",6)].clock_freqs.readout(7.900e9)
+qubits[("E",7)].clock_freqs.readout(7.060e9)
+qubits[("F",7)].clock_freqs.readout(7.540e9)
+qubits[("E",8)].clock_freqs.readout(7.660e9)
+qubits[("F",8)].clock_freqs.readout(7.180e9)
+
+#feedline 7
+qubits[("G",1)].clock_freqs.readout(7.060e9)
+qubits[("H",1)].clock_freqs.readout(7.300e9)
+qubits[("I",1)].clock_freqs.readout(7.780e9)
+qubits[("J",1)].clock_freqs.readout(7.420e9)
+qubits[("G",2)].clock_freqs.readout(7.540e9)
+qubits[("H",2)].clock_freqs.readout(7.180e9)
+qubits[("I",2)].clock_freqs.readout(7.660e9)
+qubits[("J",2)].clock_freqs.readout(7.900e9)
+
+#feedline 8
+qubits[("G",3)].clock_freqs.readout(7.780e9)
+qubits[("H",3)].clock_freqs.readout(7.300e9)
+qubits[("I",3)].clock_freqs.readout(7.060e9)
+qubits[("J",3)].clock_freqs.readout(7.420e9)
+qubits[("G",4)].clock_freqs.readout(7.540e9)
+qubits[("H",4)].clock_freqs.readout(7.900e9)
+qubits[("I",4)].clock_freqs.readout(7.660e9)
+qubits[("J",4)].clock_freqs.readout(7.180e9)
+
+#feedline 9
+qubits[("G",5)].clock_freqs.readout(7.060e9)
+qubits[("H",5)].clock_freqs.readout(7.300e9)
+qubits[("I",5)].clock_freqs.readout(7.780e9)
+qubits[("J",5)].clock_freqs.readout(7.420e9)
+qubits[("G",6)].clock_freqs.readout(7.540e9)
+qubits[("H",6)].clock_freqs.readout(7.180e9)
+qubits[("I",6)].clock_freqs.readout(7.660e9)
+qubits[("J",6)].clock_freqs.readout(7.900e9)
+
+#feedline 10
+qubits[("G",7)].clock_freqs.readout(7.780e9)
+qubits[("H",7)].clock_freqs.readout(7.300e9)
+qubits[("I",7)].clock_freqs.readout(7.060e9)
+qubits[("J",7)].clock_freqs.readout(7.420e9)
+qubits[("G",8)].clock_freqs.readout(7.540e9)
+qubits[("H",8)].clock_freqs.readout(7.900e9)
+qubits[("I",8)].clock_freqs.readout(7.660e9)
+qubits[("J",8)].clock_freqs.readout(7.180e9)
+
+# Setup DC flux offsets with the QCM
+# qubits[("B",1)].hardware_options.flux_bias_line.parameter("cluster.module2.out2_offset")
+# qubits[("C",1)].hardware_options.flux_bias_line.parameter("cluster.module2.out3_offset")
+# qubits[("D",1)].hardware_options.flux_bias_line.parameter("cluster.module3.out2_offset")
+# qubits[("A",2)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+# qubits[("B",2)].hardware_options.flux_bias_line.parameter("cluster.module2.out1_offset")
+# qubits[("C",2)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+# qubits[("D",2)].hardware_options.flux_bias_line.parameter("cluster.module3.out1_offset")
+
+qubits[("A",3)].hardware_options.flux_bias_line.parameter("cluster.module10.out0_offset")
+qubits[("B",3)].hardware_options.flux_bias_line.parameter("cluster.module10.out2_offset")
+qubits[("C",3)].hardware_options.flux_bias_line.parameter("cluster.module11.out0_offset")
+qubits[("D",3)].hardware_options.flux_bias_line.parameter("cluster.module11.out2_offset")
+qubits[("A",4)].hardware_options.flux_bias_line.parameter("cluster.module10.out1_offset")
+qubits[("B",4)].hardware_options.flux_bias_line.parameter("cluster.module10.out3_offset")
+qubits[("C",4)].hardware_options.flux_bias_line.parameter("cluster.module11.out1_offset")
+qubits[("D",4)].hardware_options.flux_bias_line.parameter("cluster.module11.out3_offset")
+
+# qubits[("A",5)].hardware_options.flux_bias_line.parameter("cluster.module10.out0_offset")
+# qubits[("A",6)].hardware_options.flux_bias_line.parameter("cluster.module10.out1_offset")
+# qubits[("B",5)].hardware_options.flux_bias_line.parameter("cluster.module10.out2_offset")
+# qubits[("B",6)].hardware_options.flux_bias_line.parameter("cluster.module10.out3_offset")
+# qubits[("C",5)].hardware_options.flux_bias_line.parameter("cluster.module11.out0_offset")
+# qubits[("C",6)].hardware_options.flux_bias_line.parameter("cluster.module11.out1_offset")
+# qubits[("D",5)].hardware_options.flux_bias_line.parameter("cluster.module11.out2_offset")
+# qubits[("D",6)].hardware_options.flux_bias_line.parameter("cluster.module11.out3_offset")
+
+qubits[("A",7)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+qubits[("A",8)].hardware_options.flux_bias_line.parameter("cluster.module2.out1_offset")
+qubits[("B",7)].hardware_options.flux_bias_line.parameter("cluster.module2.out2_offset")
+qubits[("B",8)].hardware_options.flux_bias_line.parameter("cluster.module2.out3_offset")
+qubits[("C",7)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+qubits[("C",8)].hardware_options.flux_bias_line.parameter("cluster.module3.out1_offset")
+qubits[("D",7)].hardware_options.flux_bias_line.parameter("cluster.module3.out2_offset")
+qubits[("D",8)].hardware_options.flux_bias_line.parameter("cluster.module3.out3_offset")
+
+# qubits[("E",5)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+# qubits[("E",6)].hardware_options.flux_bias_line.parameter("cluster.module3.out1_offset")
+# qubits[("E",7)].hardware_options.flux_bias_line.parameter("cluster.module3.out2_offset")
+# qubits[("E",8)].hardware_options.flux_bias_line.parameter("cluster.module3.out3_offset")
+# qubits[("F",5)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+# qubits[("F",6)].hardware_options.flux_bias_line.parameter("cluster.module2.out2_offset")
+# qubits[("F",7)].hardware_options.flux_bias_line.parameter("cluster.module2.out1_offset")
+# qubits[("F",8)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+
+# qubits[("E",1)].hardware_options.flux_bias_line.parameter("cluster.module10.out0_offset")
+# qubits[("E",2)].hardware_options.flux_bias_line.parameter("cluster.module10.out1_offset")
+# qubits[("E",3)].hardware_options.flux_bias_line.parameter("cluster.module10.out2_offset")
+# qubits[("E",4)].hardware_options.flux_bias_line.parameter("cluster.module10.out3_offset")
+# qubits[("F",1)].hardware_options.flux_bias_line.parameter("cluster.module11.out0_offset")
+# qubits[("F",2)].hardware_options.flux_bias_line.parameter("cluster.module11.out1_offset")
+# qubits[("F",3)].hardware_options.flux_bias_line.parameter("cluster.module11.out2_offset")
+# qubits[("F",4)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+
+# qubits[("G",1)].hardware_options.flux_bias_line.parameter("cluster.module2.out3_offset")
+# qubits[("G",2)].hardware_options.flux_bias_line.parameter("cluster.module2.out2_offset")
+# qubits[("H",1)].hardware_options.flux_bias_line.parameter("cluster.module2.out1_offset")
+# qubits[("H",2)].hardware_options.flux_bias_line.parameter("cluster.module2.out0_offset")
+# qubits[("I",1)].hardware_options.flux_bias_line.parameter("cluster.module3.out3_offset")
+# qubits[("I",2)].hardware_options.flux_bias_line.parameter("cluster.module3.out2_offset")
+# qubits[("J",1)].hardware_options.flux_bias_line.parameter("cluster.module3.out1_offset")
+# qubits[("J",2)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+
+# qubits[("G",4)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+# qubits[("H",4)].hardware_options.flux_bias_line.parameter("cluster.module10.out1_offset")
+# qubits[("I",4)].hardware_options.flux_bias_line.parameter("cluster.module10.out2_offset")
+# qubits[("I",3)].hardware_options.flux_bias_line.parameter("cluster.module10.out3_offset")
+
+# qubits[("G",5)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+# qubits[("H",5)].hardware_options.flux_bias_line.parameter("cluster.module3.out2_offset")
+# qubits[("I",5)].hardware_options.flux_bias_line.parameter("cluster.module3.out0_offset")
+# qubits[("H",6)].hardware_options.flux_bias_line.parameter("cluster.module3.out3_offset")
+# qubits[("I",6)].hardware_options.flux_bias_line.parameter("cluster.module3.out1_offset")
+
+# qubits[("G",7)].hardware_options.flux_bias_line.parameter("cluster.module10.out0_offset")
+# qubits[("H",7)].hardware_options.flux_bias_line.parameter("cluster.module11.out2_offset")
+# qubits[("I",7)].hardware_options.flux_bias_line.parameter("cluster.module11.out0_offset")
+# qubits[("G",8)].hardware_options.flux_bias_line.parameter("cluster.module10.out1_offset")
+# qubits[("H",8)].hardware_options.flux_bias_line.parameter("cluster.module11.out3_offset")
+# qubits[("I",8)].hardware_options.flux_bias_line.parameter("cluster.module11.out1_offset")
 
 def start_grace():
     # -- Calibration graph --

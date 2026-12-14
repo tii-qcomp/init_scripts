@@ -15,6 +15,7 @@ from superconducting_qubit_tools.backends.hardware_description import QbloxHardw
 drive_modules = ["8", "10", "12", "14"]
 probe_module = ["18", "20"]
 num_qubits = 8
+qubit_names = [f"q{i}" for i in range(num_qubits)]
 
 HW_CONFIG_DICT = {
     'config_type' : "superconducting_qubit_tools.backends.hardware_description.QbloxHardwareCompilationConfig",
@@ -49,10 +50,10 @@ HW_CONFIG_DICT = {
                 },
                 **{
                     # For cross resonance
-                    f'q{i}:{tipo1}-q{j}.{tipo2}':
+                    f'q{control}:{tipo1}-q{target}.{tipo2}':
                         ModulationFrequencies(lo_freq=3.9e9)
-                    for i in range(num_qubits)
-                    for j in range(max(i-1,1),min(i+1,num_qubits-1)+1,2)
+                    for a, b in zip(qubit_names, qubit_names[1:])
+                    for control, target in ((a, b), (b, a))
                     for (tipo1, tipo2) in [("mw", "01")]
                 },
                 "f0:in-f0.ro": ModulationFrequencies(lo_freq=7.1e9),
@@ -74,7 +75,7 @@ HW_CONFIG_DICT = {
             },
             mixer_corrections={
                         **{
-                            f"q{i}:{t1}-q{i}.{t2}": QbloxMixerCorrections(
+                            f"q{i}:{tipo1}-q{i}.{tipo2}": QbloxMixerCorrections(
                                 dc_offset_i = 0.0,
                                 dc_offset_q = 0.0,
                                 amp_ratio = None,
@@ -82,12 +83,12 @@ HW_CONFIG_DICT = {
                                 auto_lo_cal= LoCalEnum.OFF , #"on_lo_interm_freq_change",
                                 auto_sideband_cal= SidebandCalEnum.ON_INTERM_FREQ_CHANGE , #"on_interm_freq_change"
                             )
-                            for (t1, t2) in [("res", "ro"), ("mw", "01"), ("mw", "12")]
+                            for (tipo1, tipo2) in [("res", "ro"), ("mw", "01"), ("mw", "12")]
                             for i in range(num_qubits)
                         },
                         # For cross resonance
                         **{
-                            f"q{i}:{t1}-q{j}.{t2}": QbloxMixerCorrections(
+                            f"q{control}:{tipo1}-q{target}.{tipo2}": QbloxMixerCorrections(
                                 dc_offset_i = 0.0,
                                 dc_offset_q = 0.0,
                                 amp_ratio = None,
@@ -95,9 +96,10 @@ HW_CONFIG_DICT = {
                                 auto_lo_cal= LoCalEnum.OFF , #"on_lo_interm_freq_change",
                                 auto_sideband_cal= SidebandCalEnum.ON_INTERM_FREQ_CHANGE , #"on_interm_freq_change"
                             )
-                            for (t1, t2) in [("mw", "01")]
-                            for i in range(num_qubits)
-                            for j in range(max(i-1,1),min(i+1,num_qubits-1)+1,2)
+                            
+                            for a, b in zip(qubit_names, qubit_names[1:])
+                            for control, target in ((a, b), (b, a))
+                            for (tipo1, tipo2) in [("mw", "01")]
                         }
             },
             # Parameters not defined nedd to be set as {} to avoid errors
