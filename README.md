@@ -62,6 +62,35 @@ from init_scripts.qpu165 import quantum_device, start_grace
 start_grace(quantum_device)
 ```
 
+### Set up telemetry (once per user)
+
+Lab-wide settings are already built in; you only need the packages and your own token.
+
+1. **Get a token.** On the Nokhada dashboard, open *Settings > API and MCP access > API*
+   and create a token with level `telemetry` and writes ticked.
+2. **Install the packages.** The `nokhada` extra of `scqt_tools` pulls both the SDK
+   (`nokhada-client`) and the experiment records (`nokhada-records`):
+   ```toml
+   dependencies = ["scqt_tools[nokhada]", "init_scripts"]
+   ```
+   or locally: `pip install -e "..\scqt_tools[nokhada]"`.
+3. **Store the token.**
+   - Windows: `setx NOKHADA_TOKEN "qpumcp_..."` then open a new terminal / restart the kernel.
+   - Juice OS JupyterHub (or any Linux machine):
+     ```bash
+     mkdir -p ~/.config/nokhada && chmod 700 ~/.config/nokhada
+     echo "qpumcp_..." > ~/.config/nokhada/token && chmod 600 ~/.config/nokhada/token
+     ```
+4. **Check it works:**
+   ```python
+   from init_scripts.qpu189 import quantum_device, telemetry
+   telemetry.client.ping()   # {"status": "ok", ...}
+   ```
+   If `telemetry` is `None`, the log shows a warning saying why (no token or a missing package).
+
+From then on, every init script streams parameter changes and publishes calibration results
+automatically. See [Nokhada telemetry](#nokhada-telemetry) for details and overrides.
+
 ---
 
 ## Environment variables
