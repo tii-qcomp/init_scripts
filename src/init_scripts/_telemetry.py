@@ -26,7 +26,7 @@ except ImportError:  # the quantify fallback has no update_qoi: nothing to patch
 # does not forward variables, from ``~/.config/nokhada/token`` in the user's home.
 # ``NOKHADA_QPU`` is left out on purpose: it defaults to the platform (device) name.
 LAB_DEFAULTS = {
-    "NOKHADA_URL": "http://192.168.1.93:8764",   # <- the lab dashboard
+    "NOKHADA_URL": "https://192.168.1.93:8765",   # <- the lab dashboard
     "NOKHADA_VERIFY": "0",                       # self-signed certificate
     "NOKHADA_PUBLISH": "1",                      # scqt_tools.save() also publishes
     # experiment records (nokhada_records): the NAS share as mounted on the machine running the
