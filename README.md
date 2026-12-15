@@ -74,7 +74,7 @@ start_grace(quantum_device)
 | `NOKHADA_TOKEN` | unset (telemetry off)               | Per-user write-capable `telemetry` API token         |
 | `NOKHADA_TOKEN_FILE` | `~/.config/nokhada/token`, `~/.nokhada_token` | File read when `NOKHADA_TOKEN` is unset  |
 | `NOKHADA_QPU`   | the platform name                   | QPU id on the dashboard                              |
-| `NOKHADA_VERIFY_TLS` | `LAB_DEFAULTS`                 | `0` accepts a self-signed certificate                |
+| `NOKHADA_VERIFY` | `LAB_DEFAULTS`                     | `0` accepts a self-signed certificate                |
 | `NOKHADA_PUBLISH` | `LAB_DEFAULTS`                    | `1`: `scqt_tools.save()` also publishes              |
 | `NOKHADA_RECORDS_ROOT` | `LAB_DEFAULTS` (the NAS share) | Where `nokhada_records` writes experiment records    |
 | `NOKHADA_RECORDS_TZ` | `LAB_DEFAULTS` (`Asia/Dubai`)   | Zone of the naive TUID timestamps                    |
@@ -86,7 +86,9 @@ hard-coded `HW_CONFIG_DICT` in `hw_configs/cfg_<platform>.py` is used.
 
 ### Nokhada telemetry
 
-The lab-wide settings (URL, TLS, publish-on-save, the records root and time zone) live in
+The `NOKHADA_*` names are the ones every Nokhada package shares (`nokhada_client.env`:
+`NOKHADA_URL`, `NOKHADA_TOKEN`, `NOKHADA_TOKEN_FILE`, `NOKHADA_QPU`, `NOKHADA_VERIFY`), so the same
+environment serves the SDK, `nokhada_records` and `scqt_tools`. The lab-wide settings (URL, TLS, publish-on-save, the records root and time zone) live in
 `LAB_DEFAULTS` in `src/init_scripts/_telemetry.py` and are applied with `os.environ.setdefault`,
 so a variable already set in the environment wins (they also take precedence over a
 `nokhada-records configure` file, which `nokhada_records` ranks below the environment). Only

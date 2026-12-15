@@ -1,17 +1,12 @@
 """
-Nokhada telemetry for the init scripts (``scqt_tools.telemetry`` on the optional
-``nokhada-client`` SDK).
+Nokhada telemetry for the init scripts.
 
-Configured through ``NOKHADA_URL`` / ``NOKHADA_TOKEN`` / ``NOKHADA_QPU`` and, for the
-experiment records, ``NOKHADA_RECORDS_ROOT`` (see the README); the lab-wide values are
-``LAB_DEFAULTS`` below, only the token is per user. When nothing is configured, or the
-``nokhada_client`` / ``nokhada_records`` packages are not installed, everything here is a
-no-op that logs one warning.
+Configured with the ``NOKHADA_*`` environment variables (see the README); lab-wide values
+are in ``LAB_DEFAULTS``, only the token is per user. If nothing is configured or the
+optional packages are missing, everything here is a no-op that logs one warning.
 
-Importing this module patches ``QuantumDevice.update_qoi`` so every quantity of interest a
-calibration node writes is published under the measurement's TUID, and the experiment's
-record (data, fits, figures, snapshot) is published with ``nokhada_records`` under that same
-TUID. ``_common`` re-exports the helpers; the self-contained scripts import them from here.
+Importing this module patches ``QuantumDevice.update_qoi`` so each quantity of interest,
+and the experiment's record, is published under the measurement's TUID.
 """
 
 import logging
@@ -32,7 +27,7 @@ except ImportError:  # the quantify fallback has no update_qoi: nothing to patch
 # ``NOKHADA_QPU`` is left out on purpose: it defaults to the platform (device) name.
 LAB_DEFAULTS = {
     "NOKHADA_URL": "https://nokhada.lab:8765",   # <- the lab dashboard
-    "NOKHADA_VERIFY_TLS": "0",                   # self-signed certificate
+    "NOKHADA_VERIFY": "0",                       # self-signed certificate
     "NOKHADA_PUBLISH": "1",                      # scqt_tools.save() also publishes
     # experiment records (nokhada_records): the NAS share as mounted on the machine running the
     # kernel; the Windows UNC path is its own default, Juice OS mounts the share under ~/shared
@@ -61,16 +56,16 @@ def apply_lab_defaults(**overrides) -> None:
             os.environ["NOKHADA_TOKEN"] = value
 
 
-def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verify_tls=None):
+def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verify=None):
     """Attach the Nokhada connector to the device (``None`` when not configured or not installed).
 
     Every parameter ``set()`` is streamed to the dashboard with the current TUID as
     experiment id. Re-running ``initialize()`` calls this again, which replaces the
-    previous connector of the same device name. ``url`` / ``qpu`` / ``verify_tls`` are
+    previous connector of the same device name. ``url`` / ``qpu`` / ``verify`` are
     per-platform settings that fill in for unset variables (``LAB_DEFAULTS`` after them).
     """
     apply_lab_defaults(NOKHADA_URL=url, NOKHADA_QPU=qpu,
-                       NOKHADA_VERIFY_TLS=None if verify_tls is None else ("1" if verify_tls else "0"))
+                       NOKHADA_VERIFY=None if verify is None else ("1" if verify else "0"))
     try:
         from scqt_tools.telemetry import connect
     except ImportError as exc:
