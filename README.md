@@ -10,16 +10,18 @@ service processes.
 ## Repository layout
 
 ```
+templates/
+└── qpu_template.py     # Generic init script: copy it for a new platform
 src/init_scripts/
-├── _common.py          # All shared imports and helper functions
-├── qpu156.py           # Init script for QPU156
-├── qpu164.py           # Init script for QPU164
-├── qpu165.py           # Init script for QPU165
+├── _common.py          # Setup helpers, the @init_script decorator, topology helpers
+├── _telemetry.py       # Nokhada telemetry (connector + the update_qoi publish patch)
+├── topologies.py       # ladder / square / hexagonal / heavy_hex / star / surface_code
+├── qpu189.py           # Init script for QPU189 (one module per platform)
+├── tuna5.py, tenorD.py, ...
+├── legacy_platforms/   # Older scripts, kept as they were
 └── hw_configs/
     ├── __init__.py     # Re-exports all HW_CONFIG_DICT aliases
-    ├── cfg_qpu156.py   # Qblox hardware compilation config for QPU156
-    ├── cfg_qpu164.py   # Qblox hardware compilation config for QPU164
-    └── cfg_qpu165.py   # Qblox hardware compilation config for QPU165
+    └── cfg_qpu189.py   # Qblox hardware compilation config for QPU189 (one per platform)
 ```
 
 ---
@@ -218,47 +220,64 @@ from .cfg_qpu999 import HW_CONFIG_DICT as HW_CFG_QPU999  # add this line
 
 ### Step 3 — Create the init script
 
-Create `src/init_scripts/qpu999.py` by copying `qpu189.py`. The script only holds the
-platform's values and its elements; `@init_script` (in `_common.py`) turns the decorated
-function into `initialize()`, which does the shared setup: versions, logging, data
-directory, instruments, hardware config, instrument monitor and telemetry.
+Copy `templates/qpu_template.py` to `src/init_scripts/qpu999.py` and fill in the marked
+values. The script only holds the platform's values and its topology; `@init_script` (in
+`_common.py`) turns the decorated function into `initialize()`, which does the shared setup:
+versions, logging, data directory, instruments, hardware config, instrument monitor and
+telemetry.
 
 ```python
 # src/init_scripts/qpu999.py
-import numpy as np  # noqa: F401  (re-exported for notebooks)
-
-from init_scripts._common import (
-    helper_configure_ladder, helper_defaults, init_script, optional_import, start_grace, telemetry_connector,  # noqa: F401
-)
-from init_scripts.hw_configs.cfg_qpu999 import HW_CONFIG_DICT
-
-CLUSTER_IP    = "192.168.0.X"   # IP address of the QPU999 cluster
+CLUSTER_IP    = "192.168.0.X"
 PLATFORM_NAME = "qpu999"
 LOAD_CFG_FILE = True
 HW_CONFIG_DICT["hardware_description"]["cluster"]["ip"] = CLUSTER_IP
 
-scqt = optional_import("superconducting_qubit_tools")
-cal = optional_import("superconducting_qubit_tools.calibration_functions")
-meas = optional_import("superconducting_qubit_tools.measurement_functions")
+TOPOLOGY = ladder(5)                      # or square / hexagonal / heavy_hex / star / surface_code
+FEEDLINES = {"f0": TOPOLOGY.qubits}       # feedline name -> qubits it reads out
+EDGE = cross_resonance_edges              # or sudden_net_zero_edge / tunable_coupler_edge
 
 
 @init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE)
 def initialize(quantum_device, load_defaults=True):
-    helper_configure_ladder(quantum_device, num_qubits=3)   # match your chip
+    helper_configure_topology(quantum_device, TOPOLOGY, FEEDLINES, edge_factory=EDGE)
     if load_defaults:
-        helper_defaults(
-            quantum_device,
-            clocks=[4.0e9, 4.1e9, 4.2e9],     # drive frequencies per qubit
-            readouts=[7.0e9, 7.1e9, 7.2e9],   # readout frequencies per qubit
-        )
+        helper_defaults(quantum_device, clocks=[...], readouts=[...])
 
 
 quantum_device = initialize()
 telemetry = telemetry_connector(quantum_device)
-qubits = [quantum_device.get_element(f"q{i}") for i in range(3)]
-q0, q1, q2 = qubits
-f0 = quantum_device.get_element("f0")
+qubits = [quantum_device.get_element(q) for q in TOPOLOGY.qubits]
+globals().update({q.name: q for q in qubits})   # q0, q1, ... at module level
 ```
+
+#### Topologies (`init_scripts.topologies`)
+
+A `Topology` is a plain description (qubit names, couplings, drawing positions, optional
+roles and groups) with no hardware dependency, so it can be inspected anywhere:
+
+| Generator | Qubits and couplings |
+|---|---|
+| `ladder(n)` / `ladder(names)` | chain `q0 - q1 - ...` |
+| `square(rows, cols)` | grid, horizontal and vertical neighbours |
+| `hexagonal(rows, cols)` | honeycomb (brick wall), at most three neighbours each |
+| `heavy_hex(rows, cols)` | IBM-style heavy hexagon: chains joined by bridge qubits |
+| `star(n, centre=0)` | one hub coupled to every other qubit |
+| `surface_code(distance, n_logical=1)` | rotated surface code, `n_logical` patches in a row with one column between them (`distance=3, n_logical=2` is the 3x7 lattice of [arXiv:2611.23165](https://arxiv.org/abs/2611.23165)): data qubits `d1..`, auxiliaries `x1..` / `z1..`, roles `data`/`x`/`z`, groups `L1`, `L2`, ... |
+
+```python
+from init_scripts.topologies import surface_code
+t = surface_code(distance=3, n_logical=2)
+t.with_role("data"), t.groups["L1"], t.neighbours("x1"), t.positions["d1"]
+```
+
+`helper_configure_topology(qd, topology, feedlines, qubit_class=..., element_classes=...,
+edge_factory=...)` creates the elements: `qubit_class` (default `BasicTransmonElement`) or a
+class per role (`{"data": TransmonElementPurcell}`), one edge per coupling from the
+`edge_factory` (`cross_resonance_edges` both ways, `sudden_net_zero_edge(child, parent)`,
+`tunable_coupler_edge(child, parent)` or your own), and a `FeedlineElement` per entry of
+`feedlines` connected to the readout ports of its qubits. `helper_configure_ladder` and
+`purcell_helper_configure_ladder` are thin wrappers over it.
 
 Each script imports what it uses. SCQT classes come from `_common`, where they are
 resolved with `scqt_tools.utils.import_first` and fall back to `quantify` when
@@ -296,5 +315,8 @@ print(quantum_device.elements())
 | `setup_utilities()` | Create (or reuse) `meas_ctrl` and `nested_meas_ctrl` |
 | `setup_device(platform_name, ...)` | Create (or recreate) the `QuantumDevice` |
 | `QuantumDevice.setup_config(hw_config)` | Load hardware config from a dict, Pydantic model, or JSON path |
-| `helper_configure_ladder(qd, num_qubits)` | Add qubits, edges, and a feedline in a 1-D ladder topology |
+| `helper_configure_topology(qd, topology, feedlines, ...)` | Add the qubits, edges and feedlines of a `Topology` |
+| `helper_configure_ladder(qd, num_qubits, feedlines)` | Ladder of `BasicTransmonElement` with cross-resonance edges |
+| `purcell_helper_configure_ladder(qd, num_qubits, feedlines)` | Ladder of `TransmonElementPurcell` with sudden-net-zero edges |
+| `cross_resonance_edges`, `sudden_net_zero_edge`, `tunable_coupler_edge` | Edge factories for `helper_configure_topology` |
 | `helper_defaults(qd, clocks, readouts)` | Set default drive and readout frequencies on all qubits |

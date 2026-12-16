@@ -14,6 +14,7 @@ import logging
 import os
 import time
 import warnings
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Union
@@ -29,6 +30,8 @@ from quantify.instrument_coordinator.instrument_coordinator import InstrumentCoo
 from ruamel.yaml import YAML
 from scqt_tools.edges import CrossResonanceEdge
 from scqt_tools.utils import import_first
+
+from init_scripts.topologies import ladder
 
 logger = logging.getLogger(__name__)
 
@@ -341,163 +344,100 @@ def start_grace(quantum_device, **run_id_kwargs):
 # Topology helpers
 # ---------------------------------------------------------------------------
 
-def helper_configure_ladder(
+def cross_resonance_edges(control: str, target: str) -> list:
+    """Edge factory: a ``CrossResonanceEdge`` in both directions (fixed-frequency qubits)."""
+    return [CrossResonanceEdge(control, target), CrossResonanceEdge(target, control)]
+
+
+def sudden_net_zero_edge(child: str, parent: str):
+    """Edge factory: a ``SuddenNetZeroEdge`` (``parent`` is the higher-frequency qubit)."""
+    if SuddenNetZeroEdge is None:
+        raise ImportError("SuddenNetZeroEdge needs superconducting_qubit_tools.")
+    return SuddenNetZeroEdge(child_element_name=child, parent_element_name=parent)
+
+
+def tunable_coupler_edge(child: str, parent: str, name: str | None = None):
+    """Edge factory: a ``TunableCouplerTransmonElement`` named ``tc_<child>_<parent>`` by default."""
+    cls = import_first(f"{_SCQT_DUT}.tunable_coupler_transmon_element:TunableCouplerTransmonElement")
+    return cls(name=name or f"tc_{child}_{parent}", child_element_name=child, parent_element_name=parent)
+
+
+def helper_configure_topology(
     qd,
-    num_qubits: int = 5,
+    topology,
     feedlines: dict | None = None,
-):
-    """
-    Populate a :class:`QuantumDevice` with a 1-D ladder of transmon qubits sharing
-    one or more feedlines.
+    *,
+    qubit_class=None,
+    element_classes: dict | None = None,
+    edge_factory=cross_resonance_edges,
+) -> tuple:
+    """Add the qubits, couplings and feedlines of a :class:`~init_scripts.topologies.Topology` to ``qd``.
 
-    Qubit names and their feedline assignments are controlled by *feedlines*, a dict
-    mapping each feedline name to the ordered list of qubit names connected to it::
+    ``feedlines`` maps each feedline name to the qubits it reads out (default: one ``f0`` with
+    all of them). Qubits are ``qubit_class`` (``BasicTransmonElement``) unless ``element_classes``
+    gives another class for their role (``{"data": TransmonElementPurcell}``). ``edge_factory(a, b)``
+    returns the edge(s) for each coupling: :func:`cross_resonance_edges`, :func:`sudden_net_zero_edge`,
+    :func:`tunable_coupler_edge` or your own. Qubit positions are passed to ``visualization.position``.
 
-        {
-            "f0": ["q0", "q1", "q2"],
-            "f1": ["q3", "q4"],
-        }
-
-    Qubits appear in the global order they are first encountered across all feedline
-    lists.  :class:`~superconducting_qubit_tools.device_under_test.sudden_nz_edge.SuddenNetZeroEdge`
-    gates are created between every pair of adjacent qubits in that global order.
-
-    When *feedlines* is ``None`` the call falls back to the legacy ``num_qubits`` /
-    ``feedline_name`` parameters, preserving backward compatibility: all qubits
-    ``q0 … q(num_qubits-1)`` are connected to a single feedline named *feedline_name*.
-
-    Args:
-        qd:           The quantum device to configure.
-        num_qubits:   Number of qubits to add (used only when *feedlines* is ``None``).
-        feedline_name: Feedline name (used only when *feedlines* is ``None``).
-        feedlines:    Dict mapping feedline names to ordered lists of qubit names.
-                      When provided, *num_qubits* and *feedline_name* are ignored.
-
-    Returns:
-        Tuple ``(qubits, edges, feedlines_dict)`` where *feedlines_dict* maps each
-        feedline name to its :class:`FeedlineElement` instance.
-
-    Raises:
-        ImportError: If ``superconducting_qubit_tools`` is not installed.
+    Returns ``(qubits, edges, feedlines)``: the element list, the edge list and a name -> feedline dict.
     """
     if FeedlineElement is None:
-        raise ImportError("FeedlineElement needs superconducting_qubit_tools (helper_configure_ladder).")
+        raise ImportError("FeedlineElement needs superconducting_qubit_tools (helper_configure_topology).")
+    qubit_class = qubit_class or BasicTransmonElement
+    element_classes = element_classes or {}
 
-    # Build the feedlines dict from legacy parameters when not explicitly provided.
-    if feedlines is None:
-        feedlines = {'f0': [f"q{i}" for i in range(num_qubits)]}
+    qubits = {}
+    for name in topology.qubits:
+        cls = element_classes.get(topology.roles.get(name), qubit_class)
+        qd.add_element(q := cls(name))
+        qubits[name] = q
+        if name in topology.positions:
+            with suppress(AttributeError):
+                q.visualization.position(topology.positions[name])
 
-    # Collect all qubit names in global order (first-seen across feedlines).
-    seen: dict[str, None] = {}
-    for qubit_names in feedlines.values():
-        for name in qubit_names:
-            seen[name] = None
-    ordered_qubit_names = list(seen)
-
-    # Create qubit elements.
-    qubits = []
-    for name in ordered_qubit_names:
-        qd.add_element(q := BasicTransmonElement(name))
-        qubits.append(q)
-
-    # Create edges between adjacent qubits in the global order.
     edges = []
-     
-    names = [q.name for q in qubits]          # ["q0", "q1", ...]
-    for a, b in zip(names, names[1:]):
-        for control, target in ((a, b), (b, a)):
-            edge = CrossResonanceEdge(control, target)
+    for a, b in topology.edges:
+        made = edge_factory(a, b)
+        for edge in made if isinstance(made, (list, tuple)) else [made]:
             qd.add_edge(edge)
             edges.append(edge)
 
-    # Create feedline elements and wire them to their qubits.
-    qubit_by_name = {q.name: q for q in qubits}
-    feedlines_dict: dict[str, FeedlineElement] = {}
-    for fl_name, qubit_names in feedlines.items():
+    feedlines_dict = {}
+    for fl_name, names in (feedlines or {"f0": list(topology.qubits)}).items():
         qd.add_element(fl := FeedlineElement(fl_name))
-        qd.add_connection(fl, [qubit_by_name[n].ports.readout() for n in qubit_names])
+        qd.add_connection(fl, [qubits[n].ports.readout() for n in names])
         feedlines_dict[fl_name] = fl
 
-    return qubits, edges, feedlines_dict
+    return list(qubits.values()), edges, feedlines_dict
 
-def purcell_helper_configure_ladder(
-    qd,
-    num_qubits: int = 5,
-    feedlines: dict | None = None,
-):
+
+def _ladder_names(num_qubits: int, feedlines: dict | None) -> tuple[list, dict]:
+    """The ladder's qubit names (first seen across ``feedlines``) and the feedlines dict."""
+    feedlines = feedlines or {"f0": [f"q{i}" for i in range(num_qubits)]}
+    return list(dict.fromkeys(q for names in feedlines.values() for q in names)), feedlines
+
+
+def helper_configure_ladder(qd, num_qubits: int = 5, feedlines: dict | None = None):
+    """A 1-D ladder of ``BasicTransmonElement`` qubits with cross-resonance edges between neighbours.
+
+    ``feedlines`` maps feedline names to the ordered qubit names they read out
+    (``{"f0": ["q0", "q1"], "f1": ["q2"]}``); the ladder follows the order the qubits are first
+    seen. Without it, ``q0 .. q{num_qubits-1}`` share one feedline ``f0``.
+    Returns ``(qubits, edges, feedlines)`` like :func:`helper_configure_topology`.
     """
-    Populate a :class:`QuantumDevice` with a 1-D ladder of transmon qubits sharing
-    one or more feedlines.
+    names, feedlines = _ladder_names(num_qubits, feedlines)
+    return helper_configure_topology(qd, ladder(names), feedlines)
 
-    Qubit names and their feedline assignments are controlled by *feedlines*, a dict
-    mapping each feedline name to the ordered list of qubit names connected to it::
 
-        {
-            "f0": ["q0", "q1", "q2"],
-            "f1": ["q3", "q4"],
-        }
+def purcell_helper_configure_ladder(qd, num_qubits: int = 5, feedlines: dict | None = None):
+    """:func:`helper_configure_ladder` with ``TransmonElementPurcell`` qubits and sudden-net-zero edges."""
+    if TransmonElementPurcell is None:
+        raise ImportError("TransmonElementPurcell needs superconducting_qubit_tools.")
+    names, feedlines = _ladder_names(num_qubits, feedlines)
+    return helper_configure_topology(
+        qd, ladder(names), feedlines, qubit_class=TransmonElementPurcell, edge_factory=sudden_net_zero_edge
+    )
 
-    Qubits appear in the global order they are first encountered across all feedline
-    lists.  :class:`~superconducting_qubit_tools.device_under_test.sudden_nz_edge.SuddenNetZeroEdge`
-    gates are created between every pair of adjacent qubits in that global order.
-
-    When *feedlines* is ``None`` the call falls back to the legacy ``num_qubits`` /
-    ``feedline_name`` parameters, preserving backward compatibility: all qubits
-    ``q0 … q(num_qubits-1)`` are connected to a single feedline named *feedline_name*.
-
-    Args:
-        qd:           The quantum device to configure.
-        num_qubits:   Number of qubits to add (used only when *feedlines* is ``None``).
-        feedline_name: Feedline name (used only when *feedlines* is ``None``).
-        feedlines:    Dict mapping feedline names to ordered lists of qubit names.
-                      When provided, *num_qubits* and *feedline_name* are ignored.
-
-    Returns:
-        Tuple ``(qubits, edges, feedlines_dict)`` where *feedlines_dict* maps each
-        feedline name to its :class:`FeedlineElement` instance.
-
-    Raises:
-        ImportError: If ``superconducting_qubit_tools`` is not installed.
-    """
-    if TransmonElementPurcell is None or SuddenNetZeroEdge is None or FeedlineElement is None:
-        raise ImportError("SCQT device elements need superconducting_qubit_tools (purcell_helper_configure_ladder).")
-
-    # Build the feedlines dict from legacy parameters when not explicitly provided.
-    if feedlines is None:
-        feedlines = {'f0': [f"q{i}" for i in range(num_qubits)]}
-
-    # Collect all qubit names in global order (first-seen across feedlines).
-    seen: dict[str, None] = {}
-    for qubit_names in feedlines.values():
-        for name in qubit_names:
-            seen[name] = None
-    ordered_qubit_names = list(seen)
-
-    # Create qubit elements.
-    qubits = []
-    for name in ordered_qubit_names:
-        qd.add_element(q := TransmonElementPurcell(name))
-        qubits.append(q)
-
-    # Create edges between adjacent qubits in the global order.
-    edges = []
-    for i in range(len(ordered_qubit_names) - 1):
-        edge = SuddenNetZeroEdge(
-            child_element_name=ordered_qubit_names[i],
-            parent_element_name=ordered_qubit_names[i + 1],
-        )
-        qd.add_edge(edge)
-        edges.append(edge)
-
-    # Create feedline elements and wire them to their qubits.
-    qubit_by_name = {q.name: q for q in qubits}
-    feedlines_dict: dict[str, FeedlineElement] = {}
-    for fl_name, qubit_names in feedlines.items():
-        qd.add_element(fl := FeedlineElement(fl_name))
-        qd.add_connection(fl, [qubit_by_name[n].ports.readout() for n in qubit_names])
-        feedlines_dict[fl_name] = fl
-
-    return qubits, edges, feedlines_dict
 
 def helper_defaults(
     qd: QuantumDevice,
