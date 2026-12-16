@@ -104,7 +104,7 @@ automatically. See [Nokhada telemetry](#nokhada-telemetry) for details and overr
 | `NOKHADA_URL`   | `LAB_DEFAULTS` in `_telemetry.py`   | Nokhada dashboard URL (`http://` dev, `https://` lab)|
 | `NOKHADA_TOKEN` | unset (telemetry off)               | Per-user write-capable `telemetry` API token         |
 | `NOKHADA_TOKEN_FILE` | `~/.config/nokhada/token`, `~/.nokhada_token` | File read when `NOKHADA_TOKEN` is unset  |
-| `NOKHADA_QPU`   | `NOKHADA_QPU` in the script, else the platform name | QPU id on the dashboard (`nokhada_qpu=` of `init_script`) |
+| `NOKHADA_QPU`   | `NOKHADA_QPU` in the script, else the platform name | QPU id on the dashboard (`dashboard_qpu=` of `init_script`) |
 | `NOKHADA_VERIFY` | `LAB_DEFAULTS`                     | `0` accepts a self-signed certificate                |
 | `NOKHADA_PUBLISH` | `LAB_DEFAULTS`                    | `1`: `scqt_tools.save()` also publishes              |
 | `NOKHADA_RECORDS_ROOT` | `LAB_DEFAULTS` (the NAS share) | Where `nokhada_records` writes experiment records    |
