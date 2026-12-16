@@ -218,41 +218,52 @@ from .cfg_qpu999 import HW_CONFIG_DICT as HW_CFG_QPU999  # add this line
 
 ### Step 3 — Create the init script
 
-Create `src/init_scripts/qpu999.py` by copying `qpu165.py` and changing the
-four platform-specific values at the very top:
+Create `src/init_scripts/qpu999.py` by copying `qpu189.py`. The script only holds the
+platform's values and its elements; `@init_script` (in `_common.py`) turns the decorated
+function into `initialize()`, which does the shared setup: versions, logging, data
+directory, instruments, hardware config, instrument monitor and telemetry.
 
 ```python
 # src/init_scripts/qpu999.py
+import numpy as np  # noqa: F401  (re-exported for notebooks)
+
+from init_scripts._common import (
+    helper_configure_ladder, helper_defaults, init_script, optional_import, start_grace, telemetry_connector,  # noqa: F401
+)
+from init_scripts.hw_configs.cfg_qpu999 import HW_CONFIG_DICT
 
 CLUSTER_IP    = "192.168.0.X"   # IP address of the QPU999 cluster
 PLATFORM_NAME = "qpu999"
 LOAD_CFG_FILE = True
-from init_scripts.hw_configs.cfg_qpu999 import HW_CONFIG_DICT
-```
+HW_CONFIG_DICT["hardware_description"]["cluster"]["ip"] = CLUSTER_IP
 
-Then update the `initialize()` body for the new topology:
+scqt = optional_import("superconducting_qubit_tools")
+cal = optional_import("superconducting_qubit_tools.calibration_functions")
+meas = optional_import("superconducting_qubit_tools.measurement_functions")
 
-```python
-# -- Qubit elements --
-helper_configure_ladder(quantum_device, num_qubits=3)   # match your chip
 
-# -- Default frequencies --
-if load_defaults:
-    helper_defaults(
-        quantum_device,
-        clocks=[4.0e9, 4.1e9, 4.2e9],     # drive frequencies per qubit
-        readouts=[7.0e9, 7.1e9, 7.2e9],   # readout frequencies per qubit
-    )
-```
+@init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE)
+def initialize(quantum_device, load_defaults=True):
+    helper_configure_ladder(quantum_device, num_qubits=3)   # match your chip
+    if load_defaults:
+        helper_defaults(
+            quantum_device,
+            clocks=[4.0e9, 4.1e9, 4.2e9],     # drive frequencies per qubit
+            readouts=[7.0e9, 7.1e9, 7.2e9],   # readout frequencies per qubit
+        )
 
-Update the module-level unpacking at the bottom to match:
 
-```python
 quantum_device = initialize()
+telemetry = telemetry_connector(quantum_device)
 qubits = [quantum_device.get_element(f"q{i}") for i in range(3)]
 q0, q1, q2 = qubits
 f0 = quantum_device.get_element("f0")
 ```
+
+Each script imports what it uses. SCQT classes come from `_common`, where they are
+resolved with `scqt_tools.utils.import_first` and fall back to `quantify` when
+`superconducting_qubit_tools` does not import; `optional_import` returns `None` (with a
+warning) for packages that may be missing.
 
 ### Step 4 — Verify
 
@@ -276,6 +287,10 @@ print(quantum_device.elements())
 
 | Helper | Description |
 |---|---|
+| `@init_script(platform_name, hw_config, load_cfg_file=...)` | Turn the script's element builder into `initialize()` |
+| `start_grace(quantum_device)` | Build and register the grace calibration graph |
+| `optional_import(*targets)` | First target that imports (`"module:Name"` or a module), else `None` |
+| `print_versions()` | Print the versions of SCQT, grace, quantify and qblox |
 | `setup_cluster(name, ip)` | Connect to (or reuse) a Qblox Cluster |
 | `setup_instrument_coordinator(clusters)` | Create (or reuse) the `InstrumentCoordinator` |
 | `setup_utilities()` | Create (or reuse) `meas_ctrl` and `nested_meas_ctrl` |

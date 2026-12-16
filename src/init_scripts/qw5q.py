@@ -15,43 +15,27 @@ PLATFORM_NAME = "qw5q"        # This should be the same as the name used in the 
 LOAD_CFG_FILE = True            # Set to True to load hardware configuration from file, False to use the HARDWARE_CFG_TII dict defined below
 from init_scripts.hw_configs.cfg_qw5q import HW_CONFIG_DICT
 
-############################################
-# 1. Basic imports
-############################################
+import logging
+import os
+from contextlib import suppress
+from pathlib import Path
+
+import numpy as np  # noqa: F401  (for notebooks: from init_scripts.qw5q import np)
+from qcodes.instrument import Instrument
+from quantify.data.handling import get_datadir, set_datadir
+from quantify.instrument_coordinator.utility import search_settable_param
+
 from init_scripts._common import (
-    # stdlib
-    logging, time, os, Path,
-    # numeric / visualization
-    np, plt, 
-    # instruments
-    Instrument, Cluster, qblox,
-    # quantify (quantify_core fallback handled in _common)
-    get_datadir, set_datadir, load_settings_onto_instrument,
-    quantify, quantify_scheduler,
-    InstrumentCoordinator, ClusterComponent, GenericInstrumentCoordinatorComponent,
-    search_settable_param,
-    # SCQT
-    scqt, cal, meas, generate_calibration_graph,
-    QuantumDevice, BasicTransmonElement, TransmonElementPurcell,
-    TunableCouplerTransmonElement, FeedlineElement, SuddenNetZeroEdge,
-    # OrangeQS / Juice
-    grace, MeasurementControl, InstrumentMonitorPublisher,
-    new_run_id, register_calibration_graph,
-    # helpers
-    setup_cluster, setup_device, setup_instrument_coordinator, setup_utilities, setup_logging,
-    setup_telemetry,
-    helper_configure_ladder, helper_defaults, 
+    BasicTransmonElement, FeedlineElement, InstrumentMonitorPublisher, SuddenNetZeroEdge,
+    optional_import, print_versions, setup_cluster, setup_device, setup_instrument_coordinator,
+    setup_logging, setup_telemetry, setup_utilities,
 )
 
-# -- Version checks --
-print(f"scqt version            : {scqt.__version__}")
-print(f"grace version           : {grace.__version__}")
-print(f"quantify version        : {quantify.__version__}")
-print(f"quantify-scheduler ver  : {quantify_scheduler.__version__}")
-print(f"qblox-instruments ver   : {qblox.__version__}")
+scqt = optional_import("superconducting_qubit_tools")
+cal = optional_import("superconducting_qubit_tools.calibration_functions")
+meas = optional_import("superconducting_qubit_tools.measurement_functions")
 
-# Benchmarking start
-t0 = time.time()
+print_versions()
 
 # -- Logging setup --
 setup_logging(PLATFORM_NAME)
@@ -95,7 +79,6 @@ quantum_device.instr_measurement_control(meas_ctrl.name)
 quantum_device.instr_nested_measurement_control(nested_meas_ctrl.name)
 
 # Add all the qubit elements to the quantum device
-from superconducting_qubit_tools.device_under_test.transmon_element import TransmonElementPurcell
 quantum_device.add_element(q0 := BasicTransmonElement("q0"))
 quantum_device.add_element(q1 := BasicTransmonElement("q1"))
 quantum_device.add_element(q2 := BasicTransmonElement("q2"))
@@ -114,8 +97,6 @@ print("# Setting up Qubit Edges....")
 print("#---------------------------------------------------")
 print("Note: In this case, edges between Qubits are defined assuming STAR pattern of qubits on the QPU.")
 print("      Change these edges as per the QPU design.")
-
-from superconducting_qubit_tools.device_under_test.sudden_nz_edge import SuddenNetZeroEdge
 
 edge_q2q0 = SuddenNetZeroEdge(child_element_name="q0", parent_element_name="q2")
 edge_q2q1 = SuddenNetZeroEdge(child_element_name="q1", parent_element_name="q2")
@@ -146,8 +127,6 @@ q3.hardware_options.flux_bias_line.parameter("cluster0.module2.out3_offset")
 q4.hardware_options.flux_bias_line.parameter("cluster0.module4.out0_offset")
 
 # Ensure ramping is enabled on these parameters for safety
-from contextlib import suppress
-from quantify_scheduler.instrument_coordinator.utility import search_settable_param
 
 for element in quantum_device.elements():
     with suppress(AttributeError):
@@ -158,14 +137,15 @@ for element in quantum_device.elements():
         parameter.inter_delay = 0.05  # [s]
         parameter.step = 0.05  # [V]
 
-publisher = InstrumentMonitorPublisher()
-publisher.start()
+if InstrumentMonitorPublisher is not None:
+    InstrumentMonitorPublisher().start()
 
 # -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
 telemetry = setup_telemetry(quantum_device, meas_ctrl)  # the Nokhada connector, or None
 
-try:
-    from orangeqs.juice.identifiers.run_id import new_run_id
-    new_run_id()
-except:
-    pass # This works only in the service
+new_run_id = optional_import("orangeqs.juice.identifiers.run_id:new_run_id")
+if new_run_id is not None:
+    try:
+        new_run_id()
+    except Exception:
+        pass  # works only in the service

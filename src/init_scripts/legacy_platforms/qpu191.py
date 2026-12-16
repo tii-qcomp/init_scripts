@@ -16,34 +16,27 @@ LOAD_CFG_FILE = True            # Set to True to load hardware configuration fro
 from init_scripts.hw_configs.cfg_qpu191 import HW_CONFIG_DICT
 HW_CONFIG_DICT['hardware_description']['cluster']['ip']= CLUSTER_IP
 
-############################################
-# 1. Basic imports
-############################################
+import logging
+import os
+from contextlib import suppress
+from pathlib import Path
+
+import numpy as np  # noqa: F401  (for notebooks: from init_scripts.qpu191 import np)
+from qcodes.instrument import Instrument
+from quantify.data.handling import get_datadir, set_datadir
+from quantify.instrument_coordinator.utility import search_settable_param
+
 from init_scripts._common import (
-    logging, os, Path, # stdlib
-    np, plt, # numeric / visualization
-    Instrument, Cluster, qblox, # instruments
-    get_datadir, set_datadir, load_settings_onto_instrument,
-    # quantify and SCQT
-    quantify, qblox_scheduler,
-    scqt, cal, meas, generate_calibration_graph,
-    QuantumDevice, BasicTransmonElement, TransmonElementPurcell,
-    TunableCouplerTransmonElement, FeedlineElement, SuddenNetZeroEdge,
-    # OrangeQS / Juice
-    grace, MeasurementControl, InstrumentMonitorPublisher,
-    new_run_id, register_calibration_graph,
-    # helpers
-    setup_cluster, setup_device, setup_instrument_coordinator, setup_utilities, setup_logging,
-    setup_telemetry,
-    helper_configure_ladder, helper_defaults, 
+    BasicTransmonElement, FeedlineElement, InstrumentMonitorPublisher, SuddenNetZeroEdge,
+    optional_import, print_versions, setup_cluster, setup_device, setup_instrument_coordinator,
+    setup_logging, setup_telemetry, setup_utilities,
 )
 
-# -- Version checks --
-print(f"scqt version            : {scqt.__version__}")
-print(f"grace version           : {grace.__version__}")
-print(f"quantify version        : {quantify.__version__}")
-print(f"qblox-scheduler ver     : {qblox_scheduler.__version__}")
-print(f"qblox-instruments ver   : {qblox.__version__}")
+scqt = optional_import("superconducting_qubit_tools")
+cal = optional_import("superconducting_qubit_tools.calibration_functions")
+meas = optional_import("superconducting_qubit_tools.measurement_functions")
+
+print_versions()
 
 # -- Logging setup --
 setup_logging(PLATFORM_NAME)
@@ -87,7 +80,6 @@ quantum_device.instr_measurement_control(meas_ctrl.name)
 quantum_device.instr_nested_measurement_control(nested_meas_ctrl.name)
 
 # Add all the qubit elements to the quantum device
-from superconducting_qubit_tools.device_under_test.transmon_element import TransmonElementPurcell
 quantum_device.add_element(q0 := BasicTransmonElement("q0"))
 quantum_device.add_element(q1 := BasicTransmonElement("q1"))
 quantum_device.add_element(q2 := BasicTransmonElement("q2"))
@@ -97,8 +89,6 @@ qubits = [q0, q1, q2, q3]
 # Add a feedline element to the quantum device and connect it to the qubits
 quantum_device.add_element(feedline := FeedlineElement("f0"))
 quantum_device.add_connection(feedline, [qubit.ports.readout() for qubit in qubits])
-
-from superconducting_qubit_tools.device_under_test.sudden_nz_edge import SuddenNetZeroEdge
 
 edge_q0q1 = SuddenNetZeroEdge(child_element_name="q1", parent_element_name="q0")
 edge_q1q2 = SuddenNetZeroEdge(child_element_name="q2", parent_element_name="q1")
@@ -125,8 +115,6 @@ q2.hardware_options.flux_bias_line.parameter("cluster.module2.out2_offset")
 q3.hardware_options.flux_bias_line.parameter("cluster.module2.out3_offset")
 
 # Ensure ramping is enabled on these parameters for safety
-from contextlib import suppress
-from quantify.instrument_coordinator.utility import search_settable_param
 
 for element in quantum_device.elements():
     with suppress(AttributeError):
@@ -137,17 +125,18 @@ for element in quantum_device.elements():
         parameter.inter_delay = 0.05  # [s]
         parameter.step = 0.05  # [V]
 
-publisher = InstrumentMonitorPublisher()
-publisher.start()
+if InstrumentMonitorPublisher is not None:
+    InstrumentMonitorPublisher().start()
 
 # -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
 telemetry = setup_telemetry(quantum_device, meas_ctrl)  # the Nokhada connector, or None
 
-try:
-    from orangeqs.juice.identifiers.run_id import new_run_id
-    new_run_id()
-except:
-    pass # This works only in the service
+new_run_id = optional_import("orangeqs.juice.identifiers.run_id:new_run_id")
+if new_run_id is not None:
+    try:
+        new_run_id()
+    except Exception:
+        pass  # works only in the service
 
 import pyvisa
 

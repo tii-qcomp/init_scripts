@@ -3,15 +3,20 @@
 # ---------------------------------------------------------------------------
 from quantify.backends.types.common import Connectivity, ModulationFrequencies
 from quantify.backends.qblox_scheduler.types import QbloxHardwareDescription, QbloxMixerCorrections, QbloxRealInputGain
-from quantify.backends.qblox_scheduler import QbloxSchedulerHardwareCompilationConfig
 from quantify.backends.qblox_scheduler import QbloxHardwareOptions
 
 from qblox_scheduler.backends.types.qblox import (
-    QRMDescription, QCMDescription, QRMRFDescription, QCMRFDescription, QTMDescription, 
+    QRMRFDescription, QCMRFDescription, QCMDescription,
 )
 from qblox_scheduler.backends.types.qblox import ComplexChannelDescription, RealChannelDescription
 from qblox_scheduler.backends.qblox.enums import DistortionCorrectionLatencyEnum, LoCalEnum, SidebandCalEnum
-from superconducting_qubit_tools.backends.hardware_description import QbloxHardwareCompilationConfig
+from scqt_tools.utils import import_first
+
+# SCQT's config, or quantify's when superconducting_qubit_tools does not import
+QbloxHardwareCompilationConfig = import_first(
+    "superconducting_qubit_tools.backends.hardware_description:QbloxHardwareCompilationConfig",
+    "quantify.backends.qblox_scheduler:QbloxSchedulerHardwareCompilationConfig",
+)
 drive_modules = ["5", "6", "7", "8","13", "14", "15", "16"]
 probe_modules = ["18", "20"]
 flux_modules = ["2", "3", "10", "11"]
@@ -19,7 +24,7 @@ rows = [1,2,3,4,5,6,7,8]
 columns = ["A","B","C","D","E","F","G","H","I","J"]
 
 HW_CONFIG_DICT = {
-    'config_type' : "superconducting_qubit_tools.backends.hardware_description.QbloxHardwareCompilationConfig",
+    'config_type': f"{QbloxHardwareCompilationConfig.__module__}.{QbloxHardwareCompilationConfig.__qualname__}",
     **QbloxHardwareCompilationConfig(
         hardware_description = {
             "cluster": QbloxHardwareDescription(
