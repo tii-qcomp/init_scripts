@@ -35,6 +35,17 @@ from init_scripts.topologies import ladder
 
 logger = logging.getLogger(__name__)
 
+#: Strong references to the instruments ``initialize()`` creates, per platform.
+#: QCoDeS keeps its registry in a ``WeakValueDictionary``: an InstrumentCoordinator or
+#: MeasurementControl that only a local variable held would be garbage-collected mid-run
+#: ("Instrument with name instrument_coordinator does not exist").
+_INSTRUMENTS: dict[str, dict] = {}
+
+
+def instruments(platform_name: str) -> dict:
+    """The ``instrument_coordinator`` / ``meas_ctrl`` / ``nested_meas_ctrl`` handles ``initialize()`` created for ``platform_name``."""
+    return _INSTRUMENTS[platform_name]
+
 qblox_constants.NUMBER_OF_QBLOX_ACQ_BINS = 2**16
 warnings.filterwarnings("ignore", message="reference_magnitude parameter not implemented")
 
@@ -298,6 +309,11 @@ def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, cl
             instrument_coordinator = setup_instrument_coordinator(clusters or [])
             meas_ctrl, nested_meas_ctrl = setup_utilities()
             quantum_device = setup_device(platform_name, meas_ctrl, nested_meas_ctrl, instrument_coordinator)
+            _INSTRUMENTS[platform_name] = {  # keep them alive for the kernel's lifetime (weak qcodes registry)
+                "instrument_coordinator": instrument_coordinator,
+                "meas_ctrl": meas_ctrl,
+                "nested_meas_ctrl": nested_meas_ctrl,
+            }
 
             cfg_path = Path(os.getenv("HDW_CNFG_DIR", Path.home() / "shared" / "device_configs")) / f"{platform_name}_config.json"
             if load_cfg_file and cfg_path.is_file():

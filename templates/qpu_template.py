@@ -8,7 +8,7 @@ Copy this file to ``src/init_scripts/<platform>.py`` and fill in the marked valu
 import numpy as np  # noqa: F401  (for notebooks: from init_scripts.<platform> import np)
 
 from init_scripts._common import (  # noqa: F401
-    cross_resonance_edges, helper_configure_topology, helper_defaults, init_script, optional_import,
+    cross_resonance_edges, helper_configure_topology, helper_defaults, init_script, instruments, optional_import,
     start_grace, sudden_net_zero_edge, telemetry_connector, tunable_coupler_edge,
 )
 from init_scripts.hw_configs.cfg_<platform> import HW_CONFIG_DICT
@@ -46,6 +46,7 @@ def initialize(quantum_device, load_defaults=True):
 
 
 quantum_device = initialize()
+instrument_coordinator, meas_ctrl, nested_meas_ctrl = instruments(PLATFORM_NAME).values()  # module-level handles
 telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
 qubits = [quantum_device.get_element(q) for q in TOPOLOGY.qubits]
 feedlines = {name: quantum_device.get_element(name) for name in FEEDLINES}

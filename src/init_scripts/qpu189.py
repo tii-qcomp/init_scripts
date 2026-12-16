@@ -7,7 +7,7 @@ Importing it creates ``quantum_device``; ``initialize()`` recreates it.
 import numpy as np  # noqa: F401  (for notebooks: from init_scripts.qpu189 import np)
 
 from init_scripts._common import (
-    helper_configure_ladder, helper_defaults, init_script, optional_import, start_grace, telemetry_connector,  # noqa: F401
+    helper_configure_ladder, helper_defaults, init_script, instruments, optional_import, start_grace, telemetry_connector,  # noqa: F401
 )
 from init_scripts.hw_configs.cfg_qpu189 import HW_CONFIG_DICT
 
@@ -33,6 +33,7 @@ def initialize(quantum_device, load_defaults=True):
 
 
 quantum_device = initialize()
+instrument_coordinator, meas_ctrl, nested_meas_ctrl = instruments(PLATFORM_NAME).values()  # module-level handles
 telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
 qubits = [quantum_device.get_element(f"q{i}") for i in range(8)]
 q0, q1, q2, q3, q4, q5, q6, q7 = qubits
