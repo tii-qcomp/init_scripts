@@ -16,6 +16,7 @@ from init_scripts.topologies import heavy_hex, hexagonal, ladder, square, star, 
 
 CLUSTER_IP    = "192.168.0.X"   # IP address of the cluster.
 PLATFORM_NAME = "<platform>"    # Used for the data directory and device config file name.
+NOKHADA_QPU   = None            # QPU id on the Nokhada dashboard when it differs from PLATFORM_NAME.
 LOAD_CFG_FILE = True            # Load the hardware config from the saved JSON file when it exists.
 HW_CONFIG_DICT["hardware_description"]["cluster"]["ip"] = CLUSTER_IP
 
@@ -34,7 +35,7 @@ FEEDLINES = {"f0": TOPOLOGY.qubits}          # feedline name -> qubits it reads 
 EDGE = cross_resonance_edges                 # or sudden_net_zero_edge / tunable_coupler_edge (child, parent)
 
 
-@init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE)
+@init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE, dashboard_qpu=NOKHADA_QPU)
 def initialize(quantum_device, load_defaults=True):
     helper_configure_topology(quantum_device, TOPOLOGY, FEEDLINES, edge_factory=EDGE)
     if load_defaults:  # initial values, overridden by the calibration snapshots

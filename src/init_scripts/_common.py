@@ -271,7 +271,8 @@ def setup_config(self, hw_config: Union[QbloxSchedulerHardwareCompilationConfig,
 # The initialize() decorator
 # ---------------------------------------------------------------------------
 
-def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, clusters: list | None = None):
+def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, clusters: list | None = None,
+                dashboard_qpu: str | None = None):
     """Turn an init script's element builder into its ``initialize()``.
 
     The decorated function receives the new ``QuantumDevice`` (and ``load_defaults`` when it
@@ -282,6 +283,9 @@ def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, cl
             helper_configure_ladder(quantum_device, num_qubits=4)
 
         quantum_device = initialize()
+
+    ``dashboard_qpu`` is the QPU id (or resource id) the telemetry is filed under when it
+    differs from ``platform_name``; a ``NOKHADA_QPU`` already in the environment wins.
     """
     def decorator(build):
         passes_defaults = "load_defaults" in inspect.signature(build).parameters
@@ -334,7 +338,7 @@ def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, cl
 
             if InstrumentMonitorPublisher is not None:
                 InstrumentMonitorPublisher().start()
-            setup_telemetry(quantum_device, meas_ctrl)  # no-op unless Nokhada is configured
+            setup_telemetry(quantum_device, meas_ctrl, qpu=dashboard_qpu)  # no-op unless Nokhada is configured
             log.info("Initialized %s in %.2f s", platform_name, time.time() - t0)
             return quantum_device
 

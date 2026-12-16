@@ -13,6 +13,7 @@ from init_scripts.hw_configs.cfg_qpu186XLD import HW_CONFIG_DICT
 
 CLUSTER_IP    = "192.168.0.3"  # IP address of the cluster.
 PLATFORM_NAME = "qpu186XLD"        # Used for the data directory and device config file name.
+NOKHADA_QPU   = "qpu186"           # QPU id on the Nokhada dashboard (the platform name when None).
 LOAD_CFG_FILE = True            # Load the hardware config from the saved JSON file when it exists.
 HW_CONFIG_DICT["hardware_description"]["cluster"]["ip"] = CLUSTER_IP
 
@@ -21,7 +22,7 @@ cal = optional_import("superconducting_qubit_tools.calibration_functions")
 meas = optional_import("superconducting_qubit_tools.measurement_functions")
 
 
-@init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE)
+@init_script(PLATFORM_NAME, HW_CONFIG_DICT, load_cfg_file=LOAD_CFG_FILE, dashboard_qpu=NOKHADA_QPU)
 def initialize(quantum_device, load_defaults=True):
     helper_configure_ladder(quantum_device, feedlines={"f0": ["q0", "q1", "q2", "q3"], "f1": ["q4", "q5", "q6", "q7"]})
     if load_defaults:  # initial values, overridden by the calibration snapshots
