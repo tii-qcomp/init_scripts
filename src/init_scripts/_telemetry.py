@@ -47,13 +47,34 @@ def apply_lab_defaults(**overrides) -> None:
     for name, value in {**LAB_DEFAULTS, **{k: v for k, v in overrides.items() if v is not None}}.items():
         os.environ.setdefault(name, str(value))
     if not os.environ.get("NOKHADA_TOKEN"):
-        try:
-            from scqt_tools.telemetry import token
-        except ImportError:
-            return
-        value = token()
+        value = find_token()
         if value:
             os.environ["NOKHADA_TOKEN"] = value
+
+
+def find_token():
+    """The user's token: ``NOKHADA_TOKEN``, a token file, else the ``nokhada-records configure`` file.
+
+    ``nokhada_client`` / ``scqt_tools`` only read the variable and the token files;
+    ``nokhada_records`` also reads ``~/.nokhada_records/config.toml``. Looking there too keeps
+    the connector and the records on the same footing: a token that lets a record be
+    registered also streams the telemetry.
+    """
+    try:
+        from scqt_tools.telemetry import token
+    except ImportError:
+        token = None
+    value = token() if token is not None else None
+    if value:
+        return value
+    try:
+        from nokhada_records import load_config
+    except ImportError:
+        return None
+    try:
+        return load_config().token or None
+    except Exception:
+        return None
 
 
 def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verify=None):
@@ -71,11 +92,22 @@ def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verif
     except ImportError as exc:
         logger.warning("Nokhada telemetry off: %s", exc)
         return None
-    try:
-        return connect(quantum_device, measurement_control=meas_ctrl)
-    except Exception:
-        logger.warning("Nokhada telemetry off: could not connect", exc_info=True)
+    if not os.environ.get("NOKHADA_TOKEN"):
+        logger.warning("Nokhada telemetry off: no token in NOKHADA_TOKEN, %s, ~/.config/nokhada/token, "
+                       "~/.nokhada_token or ~/.nokhada_records/config.toml (see the README)",
+                       os.environ.get("NOKHADA_TOKEN_FILE") or "$NOKHADA_TOKEN_FILE")
         return None
+    try:
+        connector = connect(quantum_device, measurement_control=meas_ctrl)
+    except Exception:
+        logger.warning("Nokhada telemetry off: could not connect to %s", os.environ.get("NOKHADA_URL"), exc_info=True)
+        return None
+    if connector is None:
+        logger.warning("Nokhada telemetry off: NOKHADA_URL / NOKHADA_TOKEN not set")
+    else:
+        logger.info("Nokhada telemetry on: %s -> %s (qpu %s)", quantum_device.name,
+                       connector.client.base_url, connector.client.qpu_id)
+    return connector
 
 
 def telemetry_connector(quantum_device):
