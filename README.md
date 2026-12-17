@@ -161,6 +161,16 @@ If the hub admin prefers a variable, JupyterHub forwards it with
 `c.Spawner.environment = {"NOKHADA_TOKEN": "..."}` per user, or `c.Spawner.env_keep`
 when the hub process already has it; `NOKHADA_TOKEN` takes precedence over the file.
 
+**Juice `service` kernel.** On the OrangeQS JupyterHub the `service` kernel is shared by all
+users and runs in its own container: it does not see your terminal's home, so a token file
+there is never found (the init script then logs `Nokhada telemetry off` and `telemetry` is
+`None`). Set the token in the notebook before importing the init script:
+
+```python
+import os; os.environ["NOKHADA_TOKEN"] = "qpumcp_..."   # your own token, not a shared one
+from init_scripts.qpu186XLD import quantum_device, telemetry
+```
+
 ```python
 from init_scripts.qpu189 import quantum_device, telemetry
 telemetry.client.ping()                      # {"status": "ok", ...}

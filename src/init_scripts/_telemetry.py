@@ -77,6 +77,67 @@ def find_token():
         return None
 
 
+# Parameters the hooks must not stream: bookkeeping scqt writes on every element during a
+# run (the hardware config class path, the device name). Streaming them adds a row per
+# element to whatever experiment is current without carrying any calibration information.
+SKIP_PARAMETERS = frozenset({"name", "hardware_options.config", "qoi.quantum_device"})
+
+
+def _topology_elements(connector):
+    """Element ids of the dashboard's reference topology, or ``None`` when it has none / is unreachable."""
+    try:
+        topo = connector.client.topology()
+    except Exception:
+        logger.warning("Nokhada: could not read the topology of %s", connector.client.qpu_id, exc_info=True)
+        return None
+    if not topo or not topo.get("defined"):
+        return None
+    return {str(item["id"]) for group in ("qubits", "edges", "feedlines") for item in (topo.get(group) or [])}
+
+
+def _prepare_connector(connector, skip=SKIP_PARAMETERS) -> None:
+    """Leave bookkeeping parameters and elements unknown to the dashboard out of the telemetry.
+
+    The dashboard rejects a whole batch when one point names an element outside its reference
+    topology (the init script creates both directions of every edge; the dashboard may list one),
+    so those elements are filtered from the connector's components. Hooks are reinstalled so
+    both filters apply to streamed ``set()`` calls as well as to snapshots.
+    """
+    hooked = bool(getattr(connector, "_originals", None))
+    if hooked:
+        connector.uninstall()
+    getattr(connector, "skip", set()).update(skip)
+    known = _topology_elements(connector)
+    if known is not None:
+        components = connector.components
+        unknown = sorted(name for name, _ in components() if name not in known)
+        if unknown:
+            logger.warning("Nokhada: %s not in the dashboard topology of %s, their values are not sent",
+                           ", ".join(unknown), connector.client.qpu_id)
+            connector.components = lambda: [(n, c) for n, c in components() if n in known]
+    if hooked:
+        connector.install()
+
+
+def _initial_sync(connector, timeout: float = 10.0) -> None:
+    """Send the device state as initialised, with no experiment id, and make it the baseline.
+
+    Without this the first flush (at the first ``update_qoi``) would carry every difference
+    between the freshly loaded device and the dashboard under that experiment's TUID.
+    """
+    try:
+        state = connector.snapshot()
+        points = connector.diff(None, state)
+        connector.client.set_experiment(None)
+        connector.client.send_many(points)
+        summary = connector.client.flush(timeout=timeout)
+        connector._baseline = state
+        logger.info("Nokhada: initial state of %s sent (%d values%s)", connector.client.qpu_id, len(points),
+                    f", errors: {summary.errors}" if getattr(summary, "errors", None) else "")
+    except Exception:
+        logger.warning("Nokhada: initial state sync failed", exc_info=True)
+
+
 def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verify=None):
     """Attach the Nokhada connector to the device (``None`` when not configured or not installed).
 
@@ -105,6 +166,8 @@ def setup_telemetry(quantum_device, meas_ctrl=None, *, url=None, qpu=None, verif
     if connector is None:
         logger.warning("Nokhada telemetry off: NOKHADA_URL / NOKHADA_TOKEN not set")
     else:
+        _prepare_connector(connector)
+        _initial_sync(connector)
         logger.info("Nokhada telemetry on: %s -> %s (qpu %s)", quantum_device.name,
                        connector.client.base_url, connector.client.qpu_id)
     return connector
