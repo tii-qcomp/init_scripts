@@ -10,13 +10,7 @@ from qblox_scheduler.backends.types.qblox import (
 )
 from qblox_scheduler.backends.types.qblox import ComplexChannelDescription, RealChannelDescription
 from qblox_scheduler.backends.qblox.enums import DistortionCorrectionLatencyEnum, LoCalEnum, SidebandCalEnum
-from scqt_tools.utils import import_first
-
-# SCQT's config, or quantify's when superconducting_qubit_tools does not import
-QbloxHardwareCompilationConfig = import_first(
-    "superconducting_qubit_tools.backends.hardware_description:QbloxHardwareCompilationConfig",
-    "quantify.backends.qblox_scheduler:QbloxSchedulerHardwareCompilationConfig",
-)
+from superconducting_qubit_tools.backends.hardware_description import QbloxHardwareCompilationConfig
 drive_modules = ["5", "6", "7", "8","13", "14", "15", "16"]
 probe_modules = ["18", "20"]
 flux_modules = ["2", "3", "10", "11"]

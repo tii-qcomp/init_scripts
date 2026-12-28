@@ -2,9 +2,10 @@
 Helpers shared by the QPU init scripts.
 
 Each init script imports what it uses itself; this module only holds the setup helpers and the
-device classes they need. SCQT classes are resolved with ``scqt_tools.utils.import_first`` and
-fall back to their ``quantify`` counterparts when ``superconducting_qubit_tools`` does not import;
-classes without a counterpart are ``None`` and the helpers that need them raise ``ImportError``.
+device classes they need. The device classes come from ``superconducting_qubit_tools`` (SCQT)
+and the scheduler from ``quantify`` / ``qblox_scheduler``, imported directly: a missing or
+broken package fails at import instead of silently swapping in another implementation. Only
+the OrangeQS Juice extras (``optional_import``) are optional.
 """
 
 import functools
@@ -29,7 +30,11 @@ from quantify.instrument_coordinator.components.qblox_scheduler import QbloxSche
 from quantify.instrument_coordinator.instrument_coordinator import InstrumentCoordinator
 from ruamel.yaml import YAML
 from scqt_tools.edges import CrossResonanceEdge
-from scqt_tools.utils import import_first
+from superconducting_qubit_tools.backends.hardware_description import QbloxHardwareCompilationConfig
+from superconducting_qubit_tools.device_under_test.feedline_element import FeedlineElement
+from superconducting_qubit_tools.device_under_test.quantum_device import QuantumDevice
+from superconducting_qubit_tools.device_under_test.sudden_nz_edge import SuddenNetZeroEdge
+from superconducting_qubit_tools.device_under_test.transmon_element import BasicTransmonElement, TransmonElementPurcell
 
 from init_scripts.topologies import ladder
 
@@ -50,46 +55,29 @@ qblox_constants.NUMBER_OF_QBLOX_ACQ_BINS = 2**16
 warnings.filterwarnings("ignore", message="reference_magnitude parameter not implemented")
 
 
-def optional_import(*targets: str):
-    """The first of ``targets`` that imports, or ``None`` (logged) when none does.
+def optional_import(target: str):
+    """``target`` imported, or ``None`` (logged) when it is not installed.
 
-    Targets are ``"module:Name"`` (resolved with ``import_first``) or a bare module path.
+    For the OrangeQS / Juice extras only; ``target`` is ``"module:Name"`` or a bare module path.
     """
-    for target in targets:
-        try:
-            return import_first(target) if ":" in target else importlib.import_module(target)
-        except ImportError:
-            continue
-    logger.warning("Not available: %s", " / ".join(targets))
-    return None
+    module_name, _, attr = target.partition(":")
+    try:
+        module = importlib.import_module(module_name)
+        return getattr(module, attr) if attr else module
+    except (ImportError, AttributeError):
+        logger.warning("Not available: %s", target)
+        return None
 
 
 # ---------------------------------------------------------------------------
-# Device classes: SCQT first, quantify fallback
+# Device classes (SCQT, imported above) and the lab-only extras
 # ---------------------------------------------------------------------------
-_SCQT_DUT = "superconducting_qubit_tools.device_under_test"
-
-QuantumDevice = import_first(
-    f"{_SCQT_DUT}.quantum_device:QuantumDevice",
-    "quantify.device_under_test.quantum_device:QuantumDevice",
-)
-BasicTransmonElement = import_first(
-    f"{_SCQT_DUT}.transmon_element:BasicTransmonElement",
-    "quantify.device_under_test.transmon_element:BasicTransmonElement",
-)
-QbloxHardwareCompilationConfig = import_first(
-    "superconducting_qubit_tools.backends.hardware_description:QbloxHardwareCompilationConfig",
-    "quantify.backends.qblox_scheduler:QbloxSchedulerHardwareCompilationConfig",
-)
 HW_CONFIG_TYPE = f"{QbloxHardwareCompilationConfig.__module__}.{QbloxHardwareCompilationConfig.__qualname__}"
-MeasurementControl = import_first(
-    "quantify.juice.measurement_control.measurement_control:MeasurementControl",
-    "quantify.measurement.control:MeasurementControl",
-)
-# SCQT only (no quantify counterpart)
-TransmonElementPurcell = optional_import(f"{_SCQT_DUT}.transmon_element:TransmonElementPurcell")
-FeedlineElement = optional_import(f"{_SCQT_DUT}.feedline_element:FeedlineElement")
-SuddenNetZeroEdge = optional_import(f"{_SCQT_DUT}.sudden_nz_edge:SuddenNetZeroEdge")
+# Juice ships its own MeasurementControl (run ids, experiment browser); plain quantify's otherwise.
+try:
+    from quantify.juice.measurement_control.measurement_control import MeasurementControl
+except ImportError:
+    from quantify.measurement.control import MeasurementControl
 # OrangeQS / Juice / grace (only in the lab environment)
 InstrumentMonitorPublisher = optional_import("quantify.juice.insmon:InstrumentMonitorPublisher")
 
@@ -237,9 +225,10 @@ def setup_device(
     qd = QuantumDevice(name=platform_name)
 
     qd.instr_measurement_control(meas_ctrl.name if meas_ctrl is not None else None)
-    qd.instr_nested_measurement_control(
-        nested_meas_ctrl.name if nested_meas_ctrl is not None else None
-    )
+    if hasattr(qd, "instr_nested_measurement_control"):  # SCQT device only, quantify's has none
+        qd.instr_nested_measurement_control(
+            nested_meas_ctrl.name if nested_meas_ctrl is not None else None
+        )
     qd.instr_instrument_coordinator(
         instrument_coordinator.name if instrument_coordinator is not None else None
     )
@@ -329,7 +318,8 @@ def init_script(platform_name: str, hw_config, *, load_cfg_file: bool = True, cl
             # Bind the instruments again after the config: required by the SCQT calibration routines
             quantum_device.instr_instrument_coordinator(instrument_coordinator.name)
             quantum_device.instr_measurement_control(meas_ctrl.name)
-            quantum_device.instr_nested_measurement_control(nested_meas_ctrl.name)
+            if hasattr(quantum_device, "instr_nested_measurement_control"):
+                quantum_device.instr_nested_measurement_control(nested_meas_ctrl.name)
 
             if passes_defaults:
                 build(quantum_device, load_defaults=load_defaults)
@@ -371,8 +361,6 @@ def cross_resonance_edges(control: str, target: str) -> list:
 
 def sudden_net_zero_edge(child: str, parent: str):
     """Edge factory: a ``SuddenNetZeroEdge`` (``parent`` is the higher-frequency qubit)."""
-    if SuddenNetZeroEdge is None:
-        raise ImportError("SuddenNetZeroEdge needs superconducting_qubit_tools.")
     return SuddenNetZeroEdge(child_element_name=child, parent_element_name=parent)
 
 
@@ -401,8 +389,6 @@ def helper_configure_topology(
 
     Returns ``(qubits, edges, feedlines)``: the element list, the edge list and a name -> feedline dict.
     """
-    if FeedlineElement is None:
-        raise ImportError("FeedlineElement needs superconducting_qubit_tools (helper_configure_topology).")
     qubit_class = qubit_class or BasicTransmonElement
     element_classes = element_classes or {}
 
@@ -451,8 +437,6 @@ def helper_configure_ladder(qd, num_qubits: int = 5, feedlines: dict | None = No
 
 def purcell_helper_configure_ladder(qd, num_qubits: int = 5, feedlines: dict | None = None):
     """:func:`helper_configure_ladder` with ``TransmonElementPurcell`` qubits and sudden-net-zero edges."""
-    if TransmonElementPurcell is None:
-        raise ImportError("TransmonElementPurcell needs superconducting_qubit_tools.")
     names, feedlines = _ladder_names(num_qubits, feedlines)
     return helper_configure_topology(
         qd, ladder(names), feedlines, qubit_class=TransmonElementPurcell, edge_factory=sudden_net_zero_edge

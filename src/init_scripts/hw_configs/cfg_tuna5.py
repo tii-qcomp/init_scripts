@@ -1,5 +1,5 @@
 HW_CONFIG_DICT = {
-                        "config_type": "quantify_scheduler.backends.qblox_backend.QbloxHardwareCompilationConfig",
+                        "config_type": "superconducting_qubit_tools.backends.hardware_description.QbloxHardwareCompilationConfig",
                         "hardware_description": {
                             "cluster": {
                                 "instrument_type": "Cluster",

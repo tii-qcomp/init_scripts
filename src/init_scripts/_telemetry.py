@@ -14,10 +14,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
-try:
-    from superconducting_qubit_tools.device_under_test.quantum_device import QuantumDevice
-except ImportError:  # the quantify fallback has no update_qoi: nothing to patch
-    QuantumDevice = None
+from superconducting_qubit_tools.device_under_test.quantum_device import QuantumDevice
 
 
 # Lab-wide settings, applied with ``os.environ.setdefault`` so a variable already set in the
