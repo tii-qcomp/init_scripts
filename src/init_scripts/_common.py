@@ -35,6 +35,7 @@ from superconducting_qubit_tools.device_under_test.feedline_element import Feedl
 from superconducting_qubit_tools.device_under_test.quantum_device import QuantumDevice
 from superconducting_qubit_tools.device_under_test.sudden_nz_edge import SuddenNetZeroEdge
 from superconducting_qubit_tools.device_under_test.transmon_element import BasicTransmonElement, TransmonElementPurcell
+from superconducting_qubit_tools.device_under_test.tunable_coupler_transmon_element import TunableCouplerTransmonElement
 
 from init_scripts.topologies import ladder
 
@@ -366,8 +367,8 @@ def sudden_net_zero_edge(child: str, parent: str):
 
 def tunable_coupler_edge(child: str, parent: str, name: str | None = None):
     """Edge factory: a ``TunableCouplerTransmonElement`` named ``tc_<child>_<parent>`` by default."""
-    cls = import_first(f"{_SCQT_DUT}.tunable_coupler_transmon_element:TunableCouplerTransmonElement")
-    return cls(name=name or f"tc_{child}_{parent}", child_element_name=child, parent_element_name=parent)
+    return TunableCouplerTransmonElement(name=name or f"tc_{child}_{parent}",
+                                         child_element_name=child, parent_element_name=parent)
 
 
 def helper_configure_topology(

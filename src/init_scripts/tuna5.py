@@ -7,7 +7,8 @@ Importing it creates ``quantum_device``; ``initialize()`` recreates it.
 import numpy as np  # noqa: F401  (for notebooks: from init_scripts.tuna5 import np)
 
 from init_scripts._common import (
-    FeedlineElement, TransmonElementPurcell, init_script, instruments, optional_import, start_grace, device_telemetry,  # noqa: F401
+    FeedlineElement, TransmonElementPurcell, TunableCouplerTransmonElement, init_script, instruments, optional_import,  # noqa: F401
+    start_grace, device_telemetry,
 )
 from init_scripts.hw_configs.cfg_tuna5 import HW_CONFIG_DICT
 
@@ -19,9 +20,6 @@ HW_CONFIG_DICT["hardware_description"]["cluster"]["ip"] = CLUSTER_IP
 scqt = optional_import("superconducting_qubit_tools")
 cal = optional_import("superconducting_qubit_tools.calibration_functions")
 meas = optional_import("superconducting_qubit_tools.measurement_functions")
-TunableCouplerTransmonElement = optional_import(
-    "superconducting_qubit_tools.device_under_test.tunable_coupler_transmon_element:TunableCouplerTransmonElement"
-)
 
 QUBIT_FLUX = {"q0": "module8.out0", "q1": "module8.out1", "q2": "module8.out2", "q3": "module8.out3", "q4": "module6.out0"}
 COUPLER_FLUX = {"02": "module4.out0", "12": "module4.out1", "23": "module4.out2", "24": "module4.out3"}
