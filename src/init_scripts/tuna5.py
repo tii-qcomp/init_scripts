@@ -7,7 +7,7 @@ Importing it creates ``quantum_device``; ``initialize()`` recreates it.
 import numpy as np  # noqa: F401  (for notebooks: from init_scripts.tuna5 import np)
 
 from init_scripts._common import (
-    FeedlineElement, TransmonElementPurcell, init_script, instruments, optional_import, start_grace, telemetry_connector,  # noqa: F401
+    FeedlineElement, TransmonElementPurcell, init_script, instruments, optional_import, start_grace, device_telemetry,  # noqa: F401
 )
 from init_scripts.hw_configs.cfg_tuna5 import HW_CONFIG_DICT
 
@@ -52,7 +52,7 @@ def initialize(quantum_device):
 
 quantum_device = initialize()
 instrument_coordinator, meas_ctrl, nested_meas_ctrl = instruments(PLATFORM_NAME).values()  # module-level handles
-telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
+telemetry = device_telemetry(quantum_device)  # Nokhada handle: .enabled, .ping(), .device_state(), .publish_update(a, ...)
 qubits = [quantum_device.get_element(f"q{i}") for i in range(5)]
 q0, q1, q2, q3, q4 = qubits
 tunable_couplers = [quantum_device.get_element(f"tc{pair}") for pair in COUPLER_FLUX]

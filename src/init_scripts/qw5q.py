@@ -28,7 +28,7 @@ from quantify.instrument_coordinator.utility import search_settable_param
 from init_scripts._common import (
     BasicTransmonElement, FeedlineElement, InstrumentMonitorPublisher, SuddenNetZeroEdge,
     optional_import, print_versions, setup_cluster, setup_device, setup_instrument_coordinator,
-    setup_logging, setup_telemetry, setup_utilities,
+    device_telemetry, setup_logging, setup_telemetry, setup_utilities,
 )
 
 scqt = optional_import("superconducting_qubit_tools")
@@ -141,7 +141,8 @@ if InstrumentMonitorPublisher is not None:
     InstrumentMonitorPublisher().start()
 
 # -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
-telemetry = setup_telemetry(quantum_device, meas_ctrl)  # the Nokhada connector, or None
+setup_telemetry(quantum_device, meas_ctrl)  # attaches the connector; no-op unless Nokhada is configured
+telemetry = device_telemetry(quantum_device)  # Nokhada handle: .enabled, .ping(), .device_state(), .publish_update(a, ...)
 
 new_run_id = optional_import("orangeqs.juice.identifiers.run_id:new_run_id")
 if new_run_id is not None:

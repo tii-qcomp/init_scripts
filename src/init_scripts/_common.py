@@ -566,7 +566,7 @@ QuantumDevice.to_yaml_file = patched_to_yaml_file
 # ---------------------------------------------------------------------------
 # Configured through NOKHADA_URL / NOKHADA_TOKEN / NOKHADA_QPU (see README); when
 # they are unset the helpers are no-ops that log a warning. Importing applies the patch.
-from init_scripts._telemetry import setup_telemetry, telemetry_connector, patch_update_qoi  # noqa: E402,F401
+from init_scripts._telemetry import device_telemetry, patch_update_qoi, setup_telemetry, telemetry_connector  # noqa: E402,F401
 
 patch_update_qoi(QuantumDevice)
 

@@ -86,9 +86,10 @@ Lab-wide settings are already built in; you only need the packages and your own 
 4. **Check it works:**
    ```python
    from init_scripts.qpu189 import quantum_device, telemetry
-   telemetry.client.ping()   # {"status": "ok", ...}
+   telemetry.enabled   # True when the connector is attached
+   telemetry.ping()    # {"status": "ok", ...}
    ```
-   If `telemetry` is `None`, the log shows a warning saying why (no token or a missing package).
+   If `telemetry.enabled` is `False`, the log shows a warning saying why (no token or a missing package).
 
 From then on, every init script streams parameter changes and publishes calibration results
 automatically. See [Nokhada telemetry](#nokhada-telemetry) for details and overrides.
@@ -134,10 +135,16 @@ is published with [`nokhada_records`](https://github.com/tii-qcomp/nokhada_recor
 measurement's TUID, listing the `qoi.*` values just written as its parameter updates, and
 the telemetry is flushed under that same TUID. Records need `nokhada_records` installed
 (`pip install -e ..\nokhada_records`) and a reachable records root; without them only the
-telemetry is sent. The connector is
-exposed as `telemetry` next to `quantum_device` (`None` when the variables are
-unset or `nokhada_client` is not installed; the script then runs as before and
-logs one warning).
+telemetry is sent. Next to `quantum_device` the scripts expose `telemetry`, a
+`scqt_tools.telemetry.DeviceTelemetry` handle bound to the device: `telemetry.enabled`, `telemetry.ping()`,
+`telemetry.device_state()`, `telemetry.record(analysis)`, `telemetry.publish(tuid)` and
+`telemetry.publish_update(analysis, before=..., after=...)` (the `scqt_tools.telemetry`
+functions without the device argument); the raw `nokhada_client` connector is
+`telemetry.connector`. When the variables are unset or `nokhada_client` is not installed
+the handle is disabled (every call returns `None`), the script runs as before and logs one
+warning. To publish a re-analysis of a TUID that already has a record (a custom
+`BaseAnalysis` run on an old dataset), pass `on_exist="update"` to `publish_update`,
+`record` or `quantum_device.update_qoi(...)`; the default keeps the existing record.
 
 ```powershell
 pip install -e ..\nokhada_client            # the SDK (not on PyPI yet)

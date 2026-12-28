@@ -8,7 +8,7 @@ import numpy as np  # noqa: F401  (for notebooks: from init_scripts.tenorD impor
 
 from init_scripts._common import (
     BasicTransmonElement, FeedlineElement, SuddenNetZeroEdge,
-    init_script, instruments, optional_import, start_grace, telemetry_connector,  # noqa: F401
+    init_script, instruments, optional_import, start_grace, device_telemetry,  # noqa: F401
 )
 from init_scripts.hw_configs.cfg_tenorD import HW_CONFIG_DICT
 
@@ -100,7 +100,7 @@ def initialize(quantum_device):
 
 quantum_device = initialize()
 instrument_coordinator, meas_ctrl, nested_meas_ctrl = instruments(PLATFORM_NAME).values()  # module-level handles
-telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
+telemetry = device_telemetry(quantum_device)  # Nokhada handle: .enabled, .ping(), .device_state(), .publish_update(a, ...)
 qubits = {(c,r):quantum_device.get_element(f"q{c}{r}") for r in rows for c in columns}
 feedlines = [quantum_device.get_element(f"f{i+1}") for i in range(number_of_feedlines)]
 

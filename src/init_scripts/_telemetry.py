@@ -179,6 +179,16 @@ def telemetry_connector(quantum_device):
     return connector_for(quantum_device)
 
 
+
+def device_telemetry(quantum_device):
+    """``scqt_tools.telemetry.DeviceTelemetry`` of the device (the notebook ``telemetry`` handle); ``None`` without scqt_tools."""
+    try:
+        from scqt_tools.telemetry import DeviceTelemetry
+    except ImportError:
+        return None
+    return DeviceTelemetry(quantum_device)
+
+
 def _qoi_updates(quantum_device, analysis_obj, qoi_map) -> list:
     """The ``qoi.<name>`` values ``update_qoi`` wrote for ``analysis_obj``: those whose TUID metadata matches."""
     tuid = str(getattr(analysis_obj, "tuid", "") or "")
@@ -201,12 +211,14 @@ def _qoi_updates(quantum_device, analysis_obj, qoi_map) -> list:
     return rows
 
 
-def _publish_qoi(quantum_device, analysis_obj, qoi_map=None) -> None:
+def _publish_qoi(quantum_device, analysis_obj, qoi_map=None, **options) -> None:
     """Record and publish after ``update_qoi``; silent when nothing is connected or configured.
 
     The experiment record goes first (``nokhada_records``, under the analysis TUID, with the
     quantities ``update_qoi`` wrote as its updates); then the telemetry is flushed, which is
-    what pushes the values, tagged with the same TUID.
+    what pushes the values, tagged with the same TUID. ``options`` go to
+    ``nokhada_records.publish``: a record that already exists under the TUID is kept unless
+    ``on_exist="update"`` (re-analysing a dataset with another analysis class).
     """
     try:
         from scqt_tools.telemetry import configured, connector_for, publish, record, records_configured
@@ -216,7 +228,7 @@ def _publish_qoi(quantum_device, analysis_obj, qoi_map=None) -> None:
     if tuid and records_configured():
         try:
             record(analysis_obj, quantum_device, updates=_qoi_updates(quantum_device, analysis_obj, qoi_map or {}),
-                   push=False)
+                   push=False, **options)
         except Exception:
             logger.warning("Nokhada: publishing the record of %s failed", tuid, exc_info=True)
     try:
@@ -233,9 +245,11 @@ def patch_update_qoi(device_class=QuantumDevice) -> None:
     if original is None or getattr(original, "_nokhada_patched", False):
         return
 
-    def patched_update_qoi(self, analysis_obj, qoi_map, condition=None, elements_names=None, edges_names=None):
+    def patched_update_qoi(self, analysis_obj, qoi_map, condition=None, elements_names=None, edges_names=None,
+                           *, on_exist="skip"):
+        """SCQT ``update_qoi`` + Nokhada publication; ``on_exist="update"`` rewrites an existing record."""
         result = original(self, analysis_obj, qoi_map, condition, elements_names, edges_names)
-        _publish_qoi(self, analysis_obj, qoi_map)
+        _publish_qoi(self, analysis_obj, qoi_map, on_exist=on_exist)
         return result
 
     patched_update_qoi.__doc__ = original.__doc__
