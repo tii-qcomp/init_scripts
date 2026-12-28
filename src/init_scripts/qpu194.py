@@ -26,7 +26,7 @@ from quantify.instrument_coordinator.utility import search_settable_param
 from init_scripts._common import (
     BasicTransmonElement, FeedlineElement, InstrumentMonitorPublisher, SuddenNetZeroEdge,
     optional_import, print_versions, setup_cluster, setup_device, setup_instrument_coordinator,
-    init_script, instruments, start_grace, telemetry_connector,
+    init_script, instruments, start_grace, device_telemetry,
     setup_logging, setup_telemetry, setup_utilities,
 )
 
@@ -67,7 +67,7 @@ def initialize(quantum_device):
 # Actual initialization
 quantum_device = initialize()
 instrument_coordinator, meas_ctrl, nested_meas_ctrl = instruments(PLATFORM_NAME).values()  # module-level handles
-telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
+telemetry = device_telemetry(quantum_device)  # Nokhada handle: .enabled, .ping(), .device_state(), .publish_update(a, ...)
 
 # Objects you can import to make life easy
 qubits = [quantum_device.get_element(f"q{i}") for i in range(4)]
