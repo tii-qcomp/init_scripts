@@ -3,11 +3,10 @@
 # ---------------------------------------------------------------------------
 from quantify.backends.types.common import Connectivity, ModulationFrequencies
 from quantify.backends.qblox_scheduler.types import QbloxHardwareDescription, QbloxMixerCorrections, QbloxRealInputGain
-from quantify.backends.qblox_scheduler import QbloxSchedulerHardwareCompilationConfig
 from quantify.backends.qblox_scheduler import QbloxHardwareOptions
 
 from qblox_scheduler.backends.types.qblox import (
-    QRMDescription, QCMDescription, QRMRFDescription, QCMRFDescription, QTMDescription, 
+    QRMRFDescription, QCMRFDescription,
 )
 from qblox_scheduler.backends.types.qblox import ComplexChannelDescription
 from qblox_scheduler.backends.qblox.enums import DistortionCorrectionLatencyEnum, LoCalEnum, SidebandCalEnum
@@ -18,7 +17,7 @@ num_qubits = 8
 qubit_names = [f"q{i}" for i in range(num_qubits)]
 
 HW_CONFIG_DICT = {
-    'config_type' : "superconducting_qubit_tools.backends.hardware_description.QbloxHardwareCompilationConfig",
+    'config_type': f"{QbloxHardwareCompilationConfig.__module__}.{QbloxHardwareCompilationConfig.__qualname__}",
     **QbloxHardwareCompilationConfig(
         hardware_description = {
             "cluster": QbloxHardwareDescription(

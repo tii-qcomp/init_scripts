@@ -14,6 +14,7 @@ CLUSTER_IP    = "192.168.0.3"  # IP address of the cluster.
 PLATFORM_NAME = "qpu186XLD_28"        # Used for the data directory and device config file name.
 LOAD_CFG_FILE = True           # Set True to load hardware config from the saved JSON file.
 from init_scripts.hw_configs.cfg_qpu186XLD_28 import HW_CONFIG_DICT
+from init_scripts._telemetry import setup_telemetry, telemetry_connector  # Nokhada; also patches update_qoi
 
 HW_CONFIG_DICT['hardware_description']['cluster0']['ip']= CLUSTER_IP
 ############################################
@@ -618,6 +619,9 @@ def initialize(
     publisher = InstrumentMonitorPublisher()
     publisher.start()
 
+    # -- Nokhada telemetry (no-op unless NOKHADA_URL / NOKHADA_TOKEN are set) --
+    setup_telemetry(quantum_device, meas_ctrl)
+
     return quantum_device
 
 ############################################
@@ -626,6 +630,7 @@ def initialize(
 
 # Extend the QuantumDevice class with the initialize function, so that it can be called as QuantumDevice.initialize() to get a fully configured QuantumDevice instance.
 quantum_device = initialize()
+telemetry = telemetry_connector(quantum_device)  # the Nokhada connector, or None
 qubits = [quantum_device.get_element(f"q{i}") for i in range(8)]
 q0, q1, q2, q3, q4, q5, q6, q7 = qubits
 feedlines = [quantum_device.get_element(f"f{i}") for i in range(2)]
